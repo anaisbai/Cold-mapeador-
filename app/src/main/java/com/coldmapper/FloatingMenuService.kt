@@ -63,6 +63,11 @@ class FloatingMenuService : Service() {
                 setOnClickListener { callback() }
             })
         }
+        addAction("Editar HUD do jogo ativo") {
+            val pkg = ProfileStore.active(this).packageName
+            if (pkg.isNotBlank()) startActivity(Intent(this, HudEditorActivity::class.java).putExtra("game_package", pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         addAction("Abrir configurações") {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
