@@ -7,12 +7,18 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 
 class FloatingMenuService : Service() {
     private var windowManager: WindowManager? = null
     private var bubble: TextView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var startX = 0
+    private var startY = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -25,26 +31,43 @@ class FloatingMenuService : Service() {
             setBackgroundColor(0xDD202020.toInt())
             gravity = Gravity.CENTER
             setPadding(18, 12, 18, 12)
-            setOnClickListener {
-                val intent = Intent(this@FloatingMenuService, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
+            setOnTouchListener { _, event ->
+                val p = params ?: return@setOnTouchListener false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX; downY = event.rawY
+                        startX = p.x; startY = p.y
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        p.x = startX + (downX - event.rawX).toInt()
+                        p.y = startY + (event.rawY - downY).toInt()
+                        runCatching { windowManager?.updateViewLayout(this, p) }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val moved = kotlin.math.abs(event.rawX - downX) > 8 || kotlin.math.abs(event.rawY - downY) > 8
+                        if (!moved) startActivity(Intent(this@FloatingMenuService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        true
+                    }
+                    else -> true
+                }
             }
         }
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                    else WindowManager.LayoutParams.TYPE_PHONE
-        val params = WindowManager.LayoutParams(
+        params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 180 }
-        windowManager?.addView(bubble, params)
+        runCatching { windowManager?.addView(bubble, params) }.onFailure { stopSelf() }
     }
 
     override fun onDestroy() {
-        bubble?.let { windowManager?.removeView(it) }
+        bubble?.let { runCatching { windowManager?.removeView(it) } }
         bubble = null
         super.onDestroy()
     }
