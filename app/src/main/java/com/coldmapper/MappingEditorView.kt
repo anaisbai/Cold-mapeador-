@@ -57,7 +57,7 @@ class MappingEditorView(
                     hypot(p.first * width - event.x, p.second * height - event.y)
                 }?.key ?: -1
                 invalidate()
-                return selected != -1
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (selected != -1 && width > 0 && height > 0) {
