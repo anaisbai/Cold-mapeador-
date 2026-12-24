@@ -9,7 +9,6 @@ data class GameProfile(
     val name: String,
     val packageName: String,
     val sensitivity: Int = 50,
-    val mouseGain: Int = 100,
     val invertX: Boolean = false,
     val invertY: Boolean = false,
     val curve: String = "Suave",
@@ -18,7 +17,8 @@ data class GameProfile(
     val macroSteps: List<MacroStep> = emptyList(),
     val comboCtrl: Boolean = false,
     val comboAlt: Boolean = false,
-    val comboShift: Boolean = false
+    val comboShift: Boolean = false,
+    val mouseGain: Int = 100
 ) {
     companion object {
         fun defaultKeys(): Map<Int, Pair<Float, Float>> = mapOf<Int, Pair<Float, Float>>(
