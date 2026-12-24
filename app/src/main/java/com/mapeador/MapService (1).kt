@@ -541,7 +541,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         f.toY = (f.toY + my).coerceIn(1f, maxY)
         injector.pump()
         handler.removeCallbacks(stopLook)
-        handler.postDelayed(stopLook, 300)
+        handler.postDelayed(stopLook, 1500)
     }
 
     private fun click(code: Int, down: Boolean) {
