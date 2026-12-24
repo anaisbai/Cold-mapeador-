@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.view.View
 import android.view.MotionEvent
+import android.view.InputDevice
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -28,7 +29,19 @@ class MainActivity : Activity() {
     private var comboCtrl = false
     private var comboAlt = false
     private var comboShift = false
+    private var mouseSensitivityValue = 100
+    private var mouseCurveValue = "Suave"
+    private var mouseMotionLabel: TextView? = null
 
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE) && (event.action == MotionEvent.ACTION_HOVER_MOVE || event.action == MotionEvent.ACTION_MOVE)) {
+            val rawX = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            val rawY = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+            val processed = MouseMotionProcessor.apply(rawX, rawY, mouseSensitivityValue, invertX, invertY, mouseCurveValue)
+            mouseMotionLabel?.text = "Delta ajustado: X %.2f / Y %.2f".format(processed.first, processed.second)
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
@@ -87,6 +100,9 @@ class MainActivity : Activity() {
         root.addView(label("Curva de resposta (configuração salva no perfil)"))
         val curveInput = edit("Suave, Linear ou Precisa", "Suave")
         root.addView(curveInput)
+        curveInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) mouseCurveValue = curveInput.text.toString().ifBlank { "Suave" }
+        }
         root.addView(label("Mapeamento personalizado"))
         val keyCodeInput = edit("Código da tecla Android (ex.: 29 para A)", "29")
         val mapXInput = edit("Posição X de 0 a 100", "50")
@@ -124,9 +140,18 @@ class MainActivity : Activity() {
         ))
         root.addView(label("Mouse e câmera"))
         root.addView(label("O Android não entrega movimento relativo do mouse ao serviço de acessibilidade em todos os jogos. Sensibilidade, curva e inversão ficam configuradas no perfil, mas o controle de câmera exige suporte do sistema/jogo.", 13f))
-        val mouseSensitivity = SeekBar(this).apply { max = 200; progress = 100 }
+        val mouseSensitivity = SeekBar(this).apply {
+            max = 200; progress = 100
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { mouseSensitivityValue = progress }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
         root.addView(label("Multiplicador de movimento do mouse (pré-configuração)"))
         root.addView(mouseSensitivity)
+        mouseMotionLabel = label("Movimento do mouse: aguardando dispositivo")
+        root.addView(mouseMotionLabel)
         root.addView(label("Botões: M1 = botão esquerdo; M2 = botão direito. Arraste M1/M2 no editor para posicionar."))
         root.addView(label("Velocidade do ponteiro do Android (não altera o DPI físico)"))
         val pointerSpeed = SeekBar(this).apply { max = 14; progress = 7 }
