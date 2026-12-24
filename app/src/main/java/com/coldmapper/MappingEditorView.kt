@@ -53,9 +53,13 @@ class MappingEditorView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                selected = points.minByOrNull { (_, p) ->
+                val nearest = points.minByOrNull { (_, p) ->
                     hypot(p.first * width - event.x, p.second * height - event.y)
-                }?.key ?: -1
+                }
+                val distance = nearest?.let { (_, p) ->
+                    hypot(p.first * width - event.x, p.second * height - event.y)
+                } ?: Float.MAX_VALUE
+                selected = if (distance <= radius * 2.2f) nearest?.key ?: -1 else -1
                 invalidate()
                 return true
             }
