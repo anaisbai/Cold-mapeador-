@@ -203,9 +203,12 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         val menuLp = params(300, WindowManager.LayoutParams.WRAP_CONTENT, 120, 0)
         menu.visibility = View.GONE
         wm.addView(ScrollView(this).apply { addView(menu) }, menuLp)
-        draggable(bubble, lp, { setMode(edit = !editing, play = false) }) {
-            prefs.edit().putInt("bolaX", lp.x).putInt("bolaY", lp.y).apply()
-        }
+        draggable(
+            bubble,
+            lp,
+            { setMode(edit = !editing, play = false) },
+            { prefs.edit().putInt("bolaX", lp.x).putInt("bolaY", lp.y).apply() }
+        )
         wm.addView(bubble, lp)
     }
 
