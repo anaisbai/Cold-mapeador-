@@ -161,6 +161,15 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Cancelar", null).show()
             }
         })
+        root.addView(button("Abrir jogo selecionado") {
+            val pkg = packageInput.text.toString().trim()
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                ProfileStore.setActive(this, pkg)
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+            } else mapStatusMessage("Escolha primeiro um jogo instalado.")
+        })
         root.addView(button("Carregar perfil pelo pacote") {
             val p = ProfileStore.all(this).firstOrNull { it.packageName == packageInput.text.toString().trim() }
             if (p != null) {
