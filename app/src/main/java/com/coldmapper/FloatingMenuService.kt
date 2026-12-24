@@ -171,6 +171,11 @@ class FloatingMenuService : Service() {
             ProfileStore.save(this, latest.copy(hudControls = canvas.controls.toList()))
             Toast.makeText(this, "HUD salvo para este jogo.", Toast.LENGTH_SHORT).show()
         }
+        action("VISÃO JOGO") {
+            val latest = ProfileStore.all(this).firstOrNull { it.packageName == profile.packageName } ?: profile
+            ProfileStore.save(this, latest.copy(hudControls = canvas.controls.toList()))
+            closeHudOverlay()
+        }
         action("FECHAR") { closeHudOverlay() }
         val barParams = FrameLayout.LayoutParams(-1, 56, Gravity.TOP)
         root.addView(bar, barParams)
