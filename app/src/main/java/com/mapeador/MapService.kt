@@ -31,7 +31,8 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private val injector = Injector()
     private val handler = Handler(Looper.getMainLooper())
     private var look: Injector.Finger? = null
-    private val stopLook = Runnable { look?.released = true; look = null; injector.pump() }
+    private val stopLook = Runnable { look?.let { injector.lift(it) }; look = null }
+    private var cameraKeyLabel: TextView? = null
 
     private val mouse = object : IMouse.Stub() {
         override fun move(dx: Int, dy: Int) {
@@ -48,7 +49,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             val s = IShell.Stub.asInterface(binder)
             injector.shell = s
             s.listen(mouse)
-            s.setGrab(playing)
+            s.setGrab(playing && !cameraSuspended)
             Toast.makeText(this@MapService, "Shizuku conectado", Toast.LENGTH_SHORT).show()
         }
         override fun onServiceDisconnected(name: ComponentName?) { injector.shell = null }
@@ -270,9 +271,10 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
 
     private fun paint(b: Btn) {
         val name = when {
-            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR") -> if (b.type == "CAMERA") "VISÃO XY" else b.type
+            b.type == "CAMERA" -> if (b.key == 0) "VISÃO XY" else "VISÃO XY\n${keyName(b.key)}"
+            b.type in listOf("WASD", "ATIRAR", "MIRAR") -> b.type
             b.key == 0 -> "?"
-            else -> KeyEvent.keyCodeToString(b.key).removePrefix("KEYCODE_")
+            else -> keyName(b.key)
         }
         b.view.text = when (b.type) {
             "SEGURAR" -> "$name\nsegura"
@@ -281,6 +283,12 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         b.view.background = circle(if (b == selected) Color.rgb(230, 130, 0) else Color.DKGRAY)
         b.view.alpha = b.alpha
     }
+
+    private fun keyName(code: Int) = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
+
+    private fun cameraKeyText(key: Int) =
+        if (key == 0) "Tecla para suspender: nenhuma (aperte uma tecla)"
+        else "Tecla para suspender: ${keyName(key)} (aperte outra para trocar)"
 
     private fun select(b: Btn) {
         selected = b
@@ -306,11 +314,10 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_POWER) return false
         if (editing) {
             val b = selected ?: return false
-            if (down && b.type != "WASD" && code != KeyEvent.KEYCODE_CAPS_LOCK) { b.key = code; paint(b); save() }
-            return true
-        }
-        if (code == KeyEvent.KEYCODE_CAPS_LOCK) {
-            if (down && e.repeatCount == 0) setMode(edit = false, play = !playing)
+            if (down && b.type != "WASD") {
+                b.key = code; paint(b); save()
+                if (b.type == "CAMERA") cameraKeyLabel?.text = cameraKeyText(code)
+            }
             return true
         }
         if (!playing) return false
@@ -374,10 +381,12 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         cameraSuspended = !cameraSuspended
         handler.removeCallbacks(stopLook)
         synchronized(mouseLock) { pendingMouseX = 0; pendingMouseY = 0 }
-        look?.released = true
-        look = null
+        stopLook.run()
+        // Com o mouse solto, o "soltar o clique" não chega mais aqui.
+        buttons.filter { it.type == "ATIRAR" }.forEach { fingers.remove(it)?.released = true }
         injector.pump()
-        Toast.makeText(this, if (cameraSuspended) "Visão XY suspensa" else "Visão XY retomada", Toast.LENGTH_SHORT).show()
+        runCatching { injector.shell?.setGrab(playing && !cameraSuspended) }
+        Toast.makeText(this, if (cameraSuspended) "Suspenso: mouse livre" else "Mouse de volta na câmera", Toast.LENGTH_SHORT).show()
     }
 
     private fun openCameraSettings() {
@@ -404,10 +413,25 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             override fun onStartTrackingTouch(seek: SeekBar?) {}
             override fun onStopTrackingTouch(seek: SeekBar?) {}
         })
+        val keyLabel = TextView(this).apply {
+            text = cameraKeyText(buttons.firstOrNull { it.type == "CAMERA" }?.key ?: 0)
+        }
+        cameraKeyLabel = keyLabel
+        val speedLabel = TextView(this)
+        fun updateSpeed() { speedLabel.text = "Velocidade da câmera: X${prefs.getFloat("mult", 1f).toInt()}" }
+        updateSpeed()
+        val speeds = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (n in 1..5) speeds.addView(Button(this).apply {
+            text = "X$n"
+            setOnClickListener { prefs.edit().putFloat("mult", n.toFloat()).apply(); updateSpeed() }
+        }, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        panel.addView(keyLabel); panel.addView(speedLabel); panel.addView(speeds)
         panel.addView(xLabel); panel.addView(xSeek); panel.addView(yLabel); panel.addView(ySeek)
         panel.addView(Button(this).apply { text = if (prefs.getBoolean("ix", false)) "Inverter X: ligado" else "Inverter X: desligado"; setOnClickListener { invert("ix"); text = if (prefs.getBoolean("ix", false)) "Inverter X: ligado" else "Inverter X: desligado" } })
         panel.addView(Button(this).apply { text = if (prefs.getBoolean("iy", false)) "Inverter Y: ligado" else "Inverter Y: desligado"; setOnClickListener { invert("iy"); text = if (prefs.getBoolean("iy", false)) "Inverter Y: ligado" else "Inverter Y: desligado" } })
-        val dialog = AlertDialog.Builder(this).setTitle("Configurações da Visão XY").setView(panel).setPositiveButton("Fechar", null).create()
+        val scroll = ScrollView(this).apply { addView(panel) }
+        val dialog = AlertDialog.Builder(this).setTitle("Configurações da Visão XY").setView(scroll).setPositiveButton("Fechar", null).create()
+        dialog.setOnDismissListener { cameraKeyLabel = null }
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         dialog.show()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
@@ -427,20 +451,48 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
 
     private fun turn(dx: Int, dy: Int) {
         if (!playing || cameraSuspended) return
+        val speed = prefs.getFloat("mult", 1f)
+        val mx = dx * speed * prefs.getFloat("sx", 1f) * if (prefs.getBoolean("ix", false)) -1 else 1
+        val my = dy * speed * prefs.getFloat("sy", 1f) * if (prefs.getBoolean("iy", false)) -1 else 1
+        // Atirando, o mouse arrasta o próprio dedo do tiro (é assim que se sobe capa).
+        val fire = fingers.entries.firstOrNull { it.key.type == "ATIRAR" }?.value
+        if (fire != null) dragFire(fire, mx, my) else moveLook(mx, my)
+    }
+
+    private fun dragFire(f: Injector.Finger, mx: Float, my: Float) {
+        val screen = wm.maximumWindowMetrics.bounds
+        val wantX = f.toX + mx
+        val wantY = f.toY + my
+        f.toX = wantX.coerceIn(1f, screen.width() - 1f)
+        f.toY = wantY.coerceIn(1f, screen.height() - 1f)
+        injector.pump()
+        // O que passou da borda da tela continua pelo dedo da câmera.
+        val restX = wantX - f.toX
+        val restY = wantY - f.toY
+        if (restX != 0f || restY != 0f) moveLook(restX, restY)
+    }
+
+    private fun moveLook(mx: Float, my: Float) {
         val b = buttons.firstOrNull { it.type == "CAMERA" } ?: return
-        val (cx, cy) = center(b)
+        val screen = wm.maximumWindowMetrics.bounds
+        val maxX = screen.width() - 1f
+        val maxY = screen.height() - 1f
         var f = look
-        if (f != null && Math.hypot((f.toX - cx).toDouble(), (f.toY - cy).toDouble()) > 250) {
-            f.released = true; f = null
+        // Só recomeça do centro quando o dedo chega na borda, soltando antes o anterior.
+        if (f != null && (f.toX + mx !in 1f..maxX || f.toY + my !in 1f..maxY)) {
+            injector.lift(f); f = null
         }
-        if (f == null) { f = injector.down(cx, cy) ?: return; look = f; injector.pump() }
-        val sx = prefs.getFloat("sx", 1f) * if (prefs.getBoolean("ix", false)) -1 else 1
-        val sy = prefs.getFloat("sy", 1f) * if (prefs.getBoolean("iy", false)) -1 else 1
-        f.toX = maxOf(0f, f.toX + dx * sx)
-        f.toY = maxOf(0f, f.toY + dy * sy)
+        if (f == null) {
+            val (cx, cy) = center(b)
+            f = injector.down(cx, cy) ?: return
+            look = f
+            injector.pump()
+        }
+        f.toX = (f.toX + mx).coerceIn(1f, maxX)
+        f.toY = (f.toY + my).coerceIn(1f, maxY)
         injector.pump()
         handler.removeCallbacks(stopLook)
-        handler.postDelayed(stopLook, 80)
+        handler.postDelayed(stopLook, 300)
     }
 
     private fun click(code: Int, down: Boolean) {
@@ -448,6 +500,8 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         val type = if (code == 272) "ATIRAR" else "MIRAR"
         val b = buttons.firstOrNull { it.type == type } ?: return
         if (down) {
+            if (b in fingers) return
+            if (type == "ATIRAR") { handler.removeCallbacks(stopLook); stopLook.run() }
             val (x, y) = center(b)
             val f = injector.down(x, y) ?: return
             if (type == "MIRAR") f.released = true else fingers[b] = f

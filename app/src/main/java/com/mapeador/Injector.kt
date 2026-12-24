@@ -39,6 +39,13 @@ class Injector {
         }
     }
 
+    /** Solta na hora, para o próximo toque não encostar antes deste sair. */
+    fun lift(f: Finger) {
+        if (!fingers.remove(f)) return
+        if (f.sent) send(f, 2)
+        used.remove(f.id)
+    }
+
     fun releaseAll() {
         fingers.forEach { it.released = true }
         pump()
