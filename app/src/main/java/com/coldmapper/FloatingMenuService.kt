@@ -19,6 +19,8 @@ class FloatingMenuService : Service() {
     private var downY = 0f
     private var startX = 0
     private var startY = 0
+    private var menuExpanded = false
+    private var downAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +45,7 @@ class FloatingMenuService : Service() {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         downX = event.rawX; downY = event.rawY
+                        downAt = android.os.SystemClock.elapsedRealtime()
                         startX = p.x; startY = p.y
                         true
                     }
@@ -54,7 +57,18 @@ class FloatingMenuService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         val moved = kotlin.math.abs(event.rawX - downX) > 8 || kotlin.math.abs(event.rawY - downY) > 8
-                        if (!moved) startActivity(Intent(this@FloatingMenuService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        val held = android.os.SystemClock.elapsedRealtime() - downAt
+                        if (!moved && held > 650L) {
+                            stopSelf()
+                        } else if (!moved && !menuExpanded) {
+                            menuExpanded = true
+                            bubble?.text = "CM  •  MENU\nToque novamente: configurações\nSegure: fechar"
+                        } else if (!moved) {
+                            menuExpanded = false
+                            bubble?.text = "CM"
+                            startActivity(Intent(this@FloatingMenuService, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
                         true
                     }
                     else -> true
