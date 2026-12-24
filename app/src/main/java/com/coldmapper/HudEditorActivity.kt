@@ -101,7 +101,7 @@ class HudEditorActivity : Activity() {
             canvas.drawColor(0xFF263442.toInt())
             paint.color = 0xFF526575.toInt(); paint.strokeWidth = 2f; paint.style = Paint.Style.STROKE
             canvas.drawRect(2f, 2f, width - 2f, height - 2f, paint)
-            paint.color = 0x557FFFFFF; paint.strokeWidth = 1f
+            paint.color = 0x55FFFFFF.toInt(); paint.strokeWidth = 1f
             canvas.drawLine(width / 2f, 0f, width / 2f, height.toFloat(), paint)
             canvas.drawLine(0f, height / 2f, width.toFloat(), height / 2f, paint)
             controls.forEachIndexed { index, item ->
