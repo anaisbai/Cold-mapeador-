@@ -1,8 +1,11 @@
 package com.coldmapper
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -12,19 +15,24 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.abs
+import android.widget.Toast
+import kotlin.math.min
 
 class FloatingMenuService : Service() {
     private var windowManager: WindowManager? = null
     private var panel: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
+    private var editorView: HudOverlayView? = null
+    private var editorRoot: FrameLayout? = null
+    private var editorParams: WindowManager.LayoutParams? = null
     private var downX = 0f
     private var downY = 0f
     private var startX = 0
     private var startY = 0
-    private var downAt = 0L
+    private var menuDownAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -34,7 +42,6 @@ class FloatingMenuService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val size = prefs.getInt("cursor_size", 56).coerceIn(32, 112)
         val opacity = prefs.getInt("cursor_opacity", 85).coerceIn(0, 100) / 100f
-
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(8, 8, 8, 8)
@@ -52,40 +59,24 @@ class FloatingMenuService : Service() {
             setBackgroundColor(0xFF087F6B.toInt())
         }
         container.addView(header)
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fun addAction(label: String, callback: () -> Unit) {
-            actions.addView(Button(this).apply {
-                text = label
-                isAllCaps = false
-                setOnClickListener { callback() }
-            })
+            actions.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { callback() } })
         }
-        addAction("Editar HUD do jogo ativo") {
-            val pkg = ProfileStore.active(this).packageName
-            if (pkg.isNotBlank()) startActivity(Intent(this, HudEditorActivity::class.java).putExtra("game_package", pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        addAction("Abrir configurações") {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        addAction("Editar HUD sobre o jogo") { openHudOverlay() }
+        addAction("Abrir configurações") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         addAction("Esconder bolinha") { stopSelf() }
         addAction("X  Fechar menu") { actions.visibility = View.GONE }
         addAction("Desativar bolinha") { stopSelf() }
         container.addView(actions)
-
-        header.setOnClickListener {
-            actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
+        header.setOnClickListener { actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         header.setOnTouchListener { _, event ->
             val p = params ?: return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY
                     startX = p.x; startY = p.y
-                    downAt = android.os.SystemClock.elapsedRealtime()
+                    menuDownAt = android.os.SystemClock.elapsedRealtime()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -95,29 +86,181 @@ class FloatingMenuService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val moved = abs(event.rawX - downX) > 8 || abs(event.rawY - downY) > 8
-                    if (!moved && android.os.SystemClock.elapsedRealtime() - downAt > 900L) stopSelf()
+                    val moved = kotlin.math.abs(event.rawX - downX) > 8 || kotlin.math.abs(event.rawY - downY) > 8
+                    if (!moved && android.os.SystemClock.elapsedRealtime() - menuDownAt > 900L) stopSelf()
                     else if (!moved) header.performClick()
                     true
                 }
                 else -> true
             }
         }
-
-        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                   else WindowManager.LayoutParams.TYPE_PHONE
+        val type = overlayType()
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 180 }
         panel = container
         runCatching { windowManager?.addView(container, params) }.onFailure { stopSelf() }
     }
 
+    private fun overlayType() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+
+    private fun openHudOverlay() {
+        panel?.visibility = View.GONE
+        val profile = ProfileStore.active(this)
+        if (profile.packageName.isBlank()) {
+            Toast.makeText(this, "Selecione um jogo primeiro.", Toast.LENGTH_SHORT).show()
+            panel?.visibility = View.VISIBLE
+            return
+        }
+        val root = FrameLayout(this).apply { setBackgroundColor(0x22000000) }
+        val canvas = HudOverlayView(this, profile.hudControls.toMutableList())
+        editorView = canvas
+        root.addView(canvas, FrameLayout.LayoutParams(-1, -1))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 4, 4, 4)
+            setBackgroundColor(0xEE14212B.toInt())
+        }
+        fun action(label: String, onClick: () -> Unit) {
+            bar.addView(Button(this).apply {
+                text = label
+                textSize = 10f
+                isAllCaps = false
+                setPadding(5, 2, 5, 2)
+                setOnClickListener { onClick() }
+            }, LinearLayout.LayoutParams(0, 48, 1f))
+        }
+        action("+ A") { canvas.addControl("A") }
+        action("+ C") { canvas.addControl("C") }
+        action("+ D") { canvas.addControl("D") }
+        action("+ ANALÓGICO") { canvas.addControl("ANALÓGICO") }
+        action("SALVAR") {
+            val latest = ProfileStore.all(this).firstOrNull { it.packageName == profile.packageName } ?: profile
+            ProfileStore.save(this, latest.copy(hudControls = canvas.controls.toList()))
+            Toast.makeText(this, "HUD salvo para este jogo.", Toast.LENGTH_SHORT).show()
+        }
+        action("FECHAR") { closeHudOverlay() }
+        val barParams = FrameLayout.LayoutParams(-1, 56, Gravity.TOP)
+        root.addView(bar, barParams)
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        editorRoot = root
+        editorParams = lp
+        runCatching { windowManager?.addView(root, lp) }.onFailure {
+            Toast.makeText(this, "Não foi possível abrir o editor sobre o jogo.", Toast.LENGTH_LONG).show()
+            editorRoot = null
+            panel?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun closeHudOverlay() {
+        editorRoot?.let { runCatching { windowManager?.removeView(it) } }
+        editorRoot = null
+        editorView = null
+        panel?.visibility = View.VISIBLE
+    }
+
+    private inner class HudOverlayView(context: Context, initial: MutableList<HudControl>) : View(context) {
+        val controls = initial
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var selected = -1
+        private var dragging = false
+
+        fun addControl(label: String) {
+            val id = "overlay_${label.lowercase()}_${System.currentTimeMillis()}"
+            controls.add(HudControl(id, label, .5f, .55f))
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val top = 58f
+            val usableH = (height - top).coerceAtLeast(1f)
+            paint.style = Paint.Style.FILL
+            paint.color = 0x33000000
+            canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), paint)
+            controls.forEachIndexed { index, item ->
+                val x = item.x * width
+                val y = top + item.y * usableH
+                val radius = if (item.label == "ANALÓGICO") min(width, usableH) * .075f else min(width, usableH) * .045f
+                paint.color = if (index == selected) 0xDD00D6A5.toInt() else 0xCC087F6B.toInt()
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(x, y, radius, paint)
+                if (item.label == "ANALÓGICO") {
+                    paint.color = 0xAAFFFFFF.toInt()
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 3f
+                    canvas.drawCircle(x, y, radius * .55f, paint)
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(x, y, radius * .22f, paint)
+                } else {
+                    paint.color = Color.WHITE
+                    paint.textAlign = Paint.Align.CENTER
+                    paint.textSize = radius * .62f
+                    canvas.drawText(item.label, x, y + paint.textSize * .35f, paint)
+                }
+            }
+            paint.color = Color.WHITE
+            paint.textSize = 13f
+            paint.textAlign = Paint.Align.LEFT
+            canvas.drawText("Arraste os controles para ajustar o HUD • toque longo para remover", 12f, height - 16f, paint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val top = 58f
+            val usableH = (height - top).coerceAtLeast(1f)
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    selected = controls.indices.minByOrNull { i ->
+                        val dx = controls[i].x * width - event.x
+                        val dy = top + controls[i].y * usableH - event.y
+                        dx * dx + dy * dy
+                    } ?: -1
+                    if (selected >= 0) {
+                        val dx = controls[selected].x * width - event.x
+                        val dy = top + controls[selected].y * usableH - event.y
+                        if (dx * dx + dy * dy > (min(width, usableH) * .12f).let { it * it }) selected = -1
+                    }
+                    dragging = false
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (selected >= 0) {
+                        controls[selected] = controls[selected].copy(
+                            x = (event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                            y = ((event.y - top) / usableH).coerceIn(0f, 1f)
+                        )
+                        dragging = true
+                        invalidate()
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (selected >= 0 && !dragging) {
+                        val item = controls[selected]
+                        // A quick tap selects a control; a long press removes it.
+                        if (event.eventTime - event.downTime > 700L) controls.removeAt(selected)
+                    }
+                    selected = -1
+                    invalidate()
+                    return true
+                }
+            }
+            return true
+        }
+    }
+
     override fun onDestroy() {
+        closeHudOverlay()
         panel?.let { runCatching { windowManager?.removeView(it) } }
         panel = null
         super.onDestroy()
