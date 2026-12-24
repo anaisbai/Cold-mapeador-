@@ -102,7 +102,11 @@ class MainActivity : Activity() {
         macroRecorder.replace(p.macroSteps)
     }
 
-    private fun mapStatusMessage(message: String) {\n        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()\n    }\n\n    override fun onCreate(savedInstanceState: Bundle?) {
+    private fun mapStatusMessage(message: String) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
