@@ -191,7 +191,7 @@ class FloatingMenuService : Service() {
             controls.forEachIndexed { index, item ->
                 val x = item.x * width.toFloat()
                 val y = top + item.y * usableH
-                val radius = if (item.label == "ANALÓGICO") min(width.toFloat(), usableH) * .075f else min(width, usableH) * .045f
+                val radius = if (item.label == "ANALÓGICO") min(width.toFloat(), usableH) * .075f else min(width.toFloat(), usableH) * .045f
                 paint.color = if (index == selected) 0xDD00D6A5.toInt() else 0xCC087F6B.toInt()
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(x, y, radius, paint)
@@ -217,18 +217,18 @@ class FloatingMenuService : Service() {
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             val top = 58f
-            val usableH = (height - top).coerceAtLeast(1f)
+            val usableH = (height.toFloat() - top).coerceAtLeast(1f)
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     selected = controls.indices.minByOrNull { i ->
-                        val dx = controls[i].x * width - event.x
-                        val dy = top + controls[i].y * usableH - event.y
+                        val dx = controls[i].x * width.toFloat() - event.x
+                        val dy = top + controls[i].y * usableH - event.y.toFloat()
                         dx * dx + dy * dy
                     } ?: -1
                     if (selected >= 0) {
-                        val dx = controls[selected].x * width - event.x
-                        val dy = top + controls[selected].y * usableH - event.y
-                        if (dx * dx + dy * dy > (min(width, usableH) * .12f).let { it * it }) selected = -1
+                        val dx = controls[selected].x * width.toFloat() - event.x
+                        val dy = top + controls[selected].y * usableH - event.y.toFloat()
+                        if (dx * dx + dy * dy > (min(width.toFloat(), usableH) * .12f).let { it * it }) selected = -1
                     }
                     dragging = false
                     return true
