@@ -22,6 +22,10 @@ class MainActivity : Activity() {
     private var invertX = false
     private var invertY = false
     private val macroRecorder = MacroRecorder()
+    private val customMappings = GameProfile.defaultKeys().toMutableMap()
+    private var comboCtrl = false
+    private var comboAlt = false
+    private var comboShift = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +82,31 @@ class MainActivity : Activity() {
         val xBox = CheckBox(this).apply { text = "Inverter eixo X"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertX = checked } }
         val yBox = CheckBox(this).apply { text = "Inverter eixo Y"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertY = checked } }
         root.addView(xBox); root.addView(yBox)
+        root.addView(label("Curva de resposta (configuração salva no perfil)"))
+        val curveInput = edit("Suave, Linear ou Precisa", "Suave")
+        root.addView(curveInput)
+        root.addView(label("Mapeamento personalizado"))
+        val keyCodeInput = edit("Código da tecla Android (ex.: 29 para A)", "29")
+        val mapXInput = edit("Posição X de 0 a 100", "50")
+        val mapYInput = edit("Posição Y de 0 a 100", "50")
+        root.addView(keyCodeInput); root.addView(mapXInput); root.addView(mapYInput)
+        val mapStatus = label("Mapeamentos: " + customMappings.size)
+        root.addView(button("Adicionar / substituir mapeamento") {
+            val code = keyCodeInput.text.toString().toIntOrNull()
+            val x = mapXInput.text.toString().toIntOrNull()
+            val y = mapYInput.text.toString().toIntOrNull()
+            if (code != null && x != null && y != null) {
+                customMappings[code] = (x.coerceIn(0, 100) / 100f) to (y.coerceIn(0, 100) / 100f)
+                mapStatus.text = "Mapeamentos: " + customMappings.size
+            } else mapStatus.text = "Informe código da tecla, X e Y."
+        })
+        root.addView(mapStatus)
+        root.addView(label("Combinação para executar macro"))
+        val triggerInput = edit("Código da tecla de ativação (F8 =  B0)", android.view.KeyEvent.KEYCODE_F8.toString())
+        val ctrlBox = CheckBox(this).apply { text = "Exigir Ctrl"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboCtrl = v } }
+        val altBox = CheckBox(this).apply { text = "Exigir Alt"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboAlt = v } }
+        val shiftBox = CheckBox(this).apply { text = "Exigir Shift"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboShift = v } }
+        root.addView(triggerInput); root.addView(ctrlBox); root.addView(altBox); root.addView(shiftBox)
         root.addView(label("Macro: adicione toques por posição percentual da tela"))
         val macroX = edit("X de 0 a 100", "50")
         val macroY = edit("Y de 0 a 100", "50")
@@ -96,7 +125,9 @@ class MainActivity : Activity() {
             if (pkg.isNotEmpty()) {
                 val p = GameProfile(
                     profileName.text.toString().ifBlank { pkg }, pkg, sensitivity, invertX, invertY,
-                    "Suave", GameProfile.defaultKeys(), android.view.KeyEvent.KEYCODE_F8, macroRecorder.snapshot()
+                    curveInput.text.toString().ifBlank { "Suave" }, customMappings.toMap(),
+                    triggerInput.text.toString().toIntOrNull() ?: android.view.KeyEvent.KEYCODE_F8,
+                    macroRecorder.snapshot(), comboCtrl, comboAlt, comboShift
                 )
                 ProfileStore.save(this, p)
                 macroCount.text = "Perfil salvo: ${p.name}"
