@@ -102,7 +102,7 @@ class MainActivity : Activity() {
         macroRecorder.replace(p.macroSteps)
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private fun mapStatusMessage(message: String) {\n        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()\n    }\n\n    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -133,6 +133,29 @@ class MainActivity : Activity() {
         profileName = edit("Nome do jogo ou perfil")
         packageInput = edit("Pacote do jogo (ex.: com.exemplo.jogo)")
         root.addView(profileName); root.addView(packageInput)
+        root.addView(button("Escolher jogo instalado") {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val games = packageManager.queryIntentActivities(launcher, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+            if (games.isEmpty()) {
+                mapStatusMessage("Nenhum aplicativo com tela inicial foi encontrado.")
+            } else {
+                val labels = games.map { "${it.loadLabel(packageManager)}  •  ${it.activityInfo.packageName}" }.toTypedArray()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Escolha o jogo ou aplicativo")
+                    .setItems(labels) { _, which ->
+                        val chosen = games[which]
+                        val pkg = chosen.activityInfo.packageName
+                        packageInput.setText(pkg)
+                        profileName.setText(chosen.loadLabel(packageManager).toString())
+                        val saved = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
+                        if (saved != null) applyProfileToEditor(saved)
+                        else ProfileStore.setActive(this, pkg)
+                    }.setNegativeButton("Cancelar", null).show()
+            }
+        })
         root.addView(button("Carregar perfil pelo pacote") {
             val p = ProfileStore.all(this).firstOrNull { it.packageName == packageInput.text.toString().trim() }
             if (p != null) {
@@ -197,6 +220,14 @@ class MainActivity : Activity() {
         root.addView(visualEditor, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 430
         ))
+        root.addView(button("Editar HUD do jogo selecionado") {
+            val pkg = packageInput.text.toString().trim()
+            if (pkg.isBlank()) {
+                mapStatus.text = "Escolha um jogo e salve o perfil antes de editar o HUD."
+            } else {
+                startActivity(Intent(this, HudEditorActivity::class.java).putExtra("game_package", pkg))
+            }
+        })
         root.addView(label("Mouse e câmera"))
         root.addView(label("O Android não entrega movimento relativo do mouse ao serviço de acessibilidade em todos os jogos. Sensibilidade, curva e inversão ficam configuradas no perfil, mas o controle de câmera exige suporte do sistema/jogo.", 13f))
         mouseSensitivitySeekBar = SeekBar(this).apply {
