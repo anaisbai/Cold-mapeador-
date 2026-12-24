@@ -20,7 +20,8 @@ data class GameProfile(
     val comboAlt: Boolean = false,
     val comboShift: Boolean = false,
     val mouseGain: Int = 100,
-    val hudControls: List<HudControl> = defaultHud()
+    val hudControls: List<HudControl> = defaultHud(),
+    val movementMode: String = "WASD"
 ) {
     companion object {
         fun defaultHud(): List<HudControl> = listOf(HudControl("fire", "TIRO", .88f, .78f), HudControl("jump", "PULO", .78f, .88f), HudControl("scope", "MIRA", .90f, .58f))
@@ -56,7 +57,7 @@ object ProfileStore {
         return list.firstOrNull { it.packageName == pkg } ?: list.first()
     }
 
-    fun setActive(context: Context, packageName: String) {
+    fun remove(context: Context, packageName: String) {\n        val remaining = all(context).filterNot { it.packageName == packageName }\n        val a = JSONArray()\n        remaining.forEach { a.put(encode(it)) }\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, a.toString())\n            .putString(ACTIVE, remaining.firstOrNull()?.packageName ?: "").apply()\n    }\n\n    fun setActive(context: Context, packageName: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACTIVE, packageName).apply()
     }
 
