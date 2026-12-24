@@ -110,12 +110,14 @@ class MainActivity : Activity() {
         root.addView(label("Macro: adicione toques por posição percentual da tela"))
         val macroX = edit("X de 0 a 100", "50")
         val macroY = edit("Y de 0 a 100", "50")
-        root.addView(macroX); root.addView(macroY)
+        val macroDelay = edit("Intervalo após este toque em ms", "120")
+        root.addView(macroX); root.addView(macroY); root.addView(macroDelay)
         val macroCount = label("Passos gravados: 0")
         root.addView(button("Adicionar toque à macro") {
             val x = macroX.text.toString().toIntOrNull() ?: 50
             val y = macroY.text.toString().toIntOrNull() ?: 50
-            macroRecorder.addTap(x, y)
+            val delay = macroDelay.text.toString().toLongOrNull() ?: 120L
+            macroRecorder.addTap(x, y, delay)
             macroCount.text = "Passos gravados: ${macroRecorder.snapshot().size}"
         })
         root.addView(macroCount)
