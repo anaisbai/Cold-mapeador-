@@ -49,11 +49,20 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         if (profile.packageName.isBlank()) return false
 
         val key = event.keyCode
+        if (getSharedPreferences("cold_mapper_ui", MODE_PRIVATE).getBoolean("mapping_suspended", false)) {
+            return false
+        }
+
         val control = profile.hudControls.firstOrNull {
             (key != KeyEvent.KEYCODE_UNKNOWN && it.keyCode == key) ||
                 (event.scanCode != 0 && it.scanCode == event.scanCode)
         }
-        val point = control?.let { it.x to it.y } ?: profile.keyPoints[key] ?: return false
+        // Converter a posição relativa ao editor para a tela inteira.
+        val point = control?.let {
+            val screenHeight = resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f)
+            val yOnScreen = 58f + it.y.coerceIn(0f, 1f) * (screenHeight - 58f).coerceAtLeast(1f)
+            it.x to (yOnScreen / screenHeight)
+        } ?: profile.keyPoints[key] ?: return false
 
         val modifiersOk = (!profile.comboCtrl || event.isCtrlPressed) &&
             (!profile.comboAlt || event.isAltPressed) &&
