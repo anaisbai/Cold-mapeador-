@@ -89,7 +89,7 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         if (holdFrameInFlight || heldTouches.isEmpty() || macroRunning) return
         val frame = heldTouches.values.toList()
         val builder = GestureDescription.Builder()
-        val nextStrokes = mutableListOf<Pair<HeldTouch, GestureDescription.StrokeDescription>>()
+        val nextStrokes = mutableListOf<Triple<HeldTouch, GestureDescription.StrokeDescription, Boolean>>()
         frame.forEach { touch ->
             val px = resources.displayMetrics.widthPixels * touch.x.coerceIn(0f, 1f)
             val py = resources.displayMetrics.heightPixels * touch.y.coerceIn(0f, 1f)
@@ -98,14 +98,16 @@ class KeyMapperAccessibilityService : AccessibilityService() {
             val next = touch.stroke?.continueStroke(path, 0L, duration, touch.down)
                 ?: GestureDescription.StrokeDescription(path, 0L, duration, touch.down)
             builder.addStroke(next)
-            nextStrokes += touch to next
+            nextStrokes += Triple(touch, next, touch.down)
         }
         holdFrameInFlight = true
         runCatching {
             val accepted = dispatchGesture(builder.build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    nextStrokes.forEach { (touch, stroke) -> touch.stroke = stroke }
-                    heldTouches.entries.removeAll { !it.value.down }
+                    nextStrokes.forEach { (touch, stroke, willContinue) ->
+                        touch.stroke = stroke
+                        if (!willContinue) heldTouches.remove(touch.keyCode)
+                    }
                     holdFrameInFlight = false
                     if (heldTouches.isNotEmpty()) dispatchHeldTouches()
                 }
