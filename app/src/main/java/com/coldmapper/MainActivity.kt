@@ -15,7 +15,7 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var profileName: EditText
-    private lateinit var packageName: EditText
+    private lateinit var packageInput: EditText
     private lateinit var sensitivityLabel: TextView
     private var sensitivity = 50
     private var invertX = false
@@ -46,15 +46,15 @@ class MainActivity : Activity() {
         })
         root.addView(button("Permitir bolinha flutuante") {
             if (!Settings.canDrawOverlays(this)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${this.packageName}")))
             } else startService(Intent(this, FloatingMenuService::class.java))
         })
         root.addView(label("Criar / editar perfil"))
         profileName = edit("Nome do jogo ou perfil")
-        packageName = edit("Pacote do jogo (ex.: com.exemplo.jogo)")
-        root.addView(profileName); root.addView(packageName)
+        packageInput = edit("Pacote do jogo (ex.: com.exemplo.jogo)")
+        root.addView(profileName); root.addView(packageInput)
         root.addView(button("Carregar perfil pelo pacote") {
-            val p = ProfileStore.all(this).firstOrNull { it.packageName == packageName.text.toString().trim() }
+            val p = ProfileStore.all(this).firstOrNull { it.packageName == packageInput.text.toString().trim() }
             if (p != null) {
                 profileName.setText(p.name); sensitivity = p.sensitivity
                 invertX = p.invertX; invertY = p.invertY
@@ -81,13 +81,13 @@ class MainActivity : Activity() {
         val macroX = edit("X de 0 a 100", "50")
         val macroY = edit("Y de 0 a 100", "50")
         root.addView(macroX); root.addView(macroY)
+        val macroCount = label("Passos gravados: 0")
         root.addView(button("Adicionar toque à macro") {
             val x = macroX.text.toString().toIntOrNull() ?: 50
             val y = macroY.text.toString().toIntOrNull() ?: 50
             macroRecorder.addTap(x, y)
             macroCount.text = "Passos gravados: ${macroRecorder.snapshot().size}"
         })
-        val macroCount = label("Passos gravados: 0")
         root.addView(macroCount)
         root.addView(button("Limpar macro") { macroRecorder.clear(); macroCount.text = "Passos gravados: 0" })
         root.addView(button("Salvar perfil") {
@@ -105,12 +105,12 @@ class MainActivity : Activity() {
         ProfileStore.all(this).forEach { p ->
             root.addView(button("Ativar: ${p.name}") {
                 ProfileStore.setActive(this, p.packageName)
-                profileName.setText(p.name); packageName.setText(p.packageName)
+                profileName.setText(p.name); packageInput.setText(p.packageName)
                 sensitivity = p.sensitivity; sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
             })
         }
         root.addView(button("Abrir jogo do perfil") {
-            val pkg = packageName.text.toString().trim().ifBlank { ProfileStore.active(this).packageName }
+            val pkg = packageInput.text.toString().trim().ifBlank { ProfileStore.active(this).packageName }
             val launch = packageManager.getLaunchIntentForPackage(pkg)
             if (launch != null) startActivity(launch) else macroCount.text = "Jogo não encontrado. Confira o pacote."
         })
