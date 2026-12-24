@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private var comboShift = false
     private var mouseSensitivityValue = 100
     private var mouseCurveValue = "Suave"
+    private var movementMode = "WASD"
+    private lateinit var movementModeLabel: TextView
     private var mouseMotionLabel: TextView? = null
     private lateinit var curveInput: EditText
     private lateinit var triggerInput: EditText
