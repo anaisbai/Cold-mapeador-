@@ -34,7 +34,13 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private val stopLook = Runnable { look?.released = true; look = null; injector.pump() }
 
     private val mouse = object : IMouse.Stub() {
-        override fun move(dx: Int, dy: Int) { handler.post { turn(dx, dy) } }
+        override fun move(dx: Int, dy: Int) {
+            synchronized(mouseLock) {
+                pendingMouseX = (pendingMouseX + dx).coerceIn(-2000, 2000)
+                pendingMouseY = (pendingMouseY + dy).coerceIn(-2000, 2000)
+                if (!mouseDrainPosted) { mouseDrainPosted = true; handler.post(drainMouse) }
+            }
+        }
         override fun button(code: Int, down: Boolean) { handler.post { click(code, down) } }
     }
     private val connection = object : ServiceConnection {
@@ -61,6 +67,18 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private var editing = false
     private var playing = false
     private var cameraSuspended = false
+    private val mouseLock = Any()
+    private var pendingMouseX = 0
+    private var pendingMouseY = 0
+    private var mouseDrainPosted = false
+    private val drainMouse = Runnable {
+        val delta = synchronized(mouseLock) {
+            val pair = Pair(pendingMouseX, pendingMouseY)
+            pendingMouseX = 0; pendingMouseY = 0; mouseDrainPosted = false
+            pair
+        }
+        if (delta.first != 0 || delta.second != 0) turn(delta.first, delta.second)
+    }
     private lateinit var menu: LinearLayout
     private var profile = 1
     private var game = ""
@@ -169,7 +187,6 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         item("+ Segurar") { add("SEGURAR") }
         item("+ WASD") { add("WASD") }
         item("+ Visão XY") { add("CAMERA") }
-        item("+ Suspender") { add("SUSPENDER") }
         item("+ Atirar") { add("ATIRAR") }
         item("+ Mirar") { add("MIRAR") }
         item("Maior") { change { it.size += 20 } }
@@ -253,13 +270,12 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
 
     private fun paint(b: Btn) {
         val name = when {
-            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR", "SUSPENDER") -> if (b.type == "CAMERA") "VISÃO XY" else b.type
+            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR") -> if (b.type == "CAMERA") "VISÃO XY" else b.type
             b.key == 0 -> "?"
             else -> KeyEvent.keyCodeToString(b.key).removePrefix("KEYCODE_")
         }
         b.view.text = when (b.type) {
             "SEGURAR" -> "$name\nsegura"
-            "SUSPENDER" -> if (cameraSuspended) "RETOMAR" else "SUSPENDER"
             else -> name
         }
         b.view.background = circle(if (b == selected) Color.rgb(230, 130, 0) else Color.DKGRAY)
@@ -298,10 +314,6 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             return true
         }
         if (!playing) return false
-        if (buttons.any { it.type == "SUSPENDER" && it.key == code }) {
-            if (down && e.repeatCount == 0) toggleCameraSuspend()
-            return true
-        }
         val dirs = listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)
         val stick = buttons.firstOrNull { it.type == "WASD" }
         if (stick != null && code in dirs) {
@@ -313,7 +325,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         if (hits.isEmpty()) return false
         if (e.repeatCount > 0) return true
         for (b in hits) {
-            if (b.type == "CAMERA" || b.type == "SUSPENDER") continue
+            if (b.type == "CAMERA") { if (down) toggleCameraSuspend(); continue }
             if (down) {
                 val (x, y) = center(b)
                 val f = injector.down(x, y) ?: continue
@@ -361,6 +373,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private fun toggleCameraSuspend() {
         cameraSuspended = !cameraSuspended
         handler.removeCallbacks(stopLook)
+        synchronized(mouseLock) { pendingMouseX = 0; pendingMouseY = 0 }
         look?.released = true
         look = null
         injector.pump()
@@ -428,7 +441,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         f.toY = maxOf(0f, f.toY + dy * sy)
         injector.pump()
         handler.removeCallbacks(stopLook)
-        handler.postDelayed(stopLook, 120)
+        handler.postDelayed(stopLook, 80)
     }
 
     private fun click(code: Int, down: Boolean) {
