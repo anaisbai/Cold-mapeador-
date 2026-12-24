@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class MacroStep(val x: Float, val y: Float, val delayMs: Long = 120L)
-data class HudControl(val id: String, val label: String, val x: Float, val y: Float, val keyCode: Int = 0, val sensitivityX: Int = 50, val sensitivityY: Int = 50)
+data class HudControl(val id: String, val label: String, val x: Float, val y: Float, val keyCode: Int = 0, val sensitivityX: Int = 50, val sensitivityY: Int = 50, val scanCode: Int = 0)
 data class GameProfile(
     val name: String,
     val packageName: String,
@@ -89,7 +89,7 @@ object ProfileStore {
         p.macroSteps.forEach { steps.put(JSONObject().put("x", it.x).put("y", it.y).put("delay", it.delayMs)) }
         put("steps", steps)
         val hud = JSONArray()
-        p.hudControls.forEach { hud.put(JSONObject().put("id", it.id).put("label", it.label).put("x", it.x).put("y", it.y).put("keyCode", it.keyCode).put("sensitivityX", it.sensitivityX).put("sensitivityY", it.sensitivityY)) }
+        p.hudControls.forEach { hud.put(JSONObject().put("id", it.id).put("label", it.label).put("x", it.x).put("y", it.y).put("keyCode", it.keyCode).put("sensitivityX", it.sensitivityX).put("sensitivityY", it.sensitivityY).put("scanCode", it.scanCode)) }
         put("hudControls", hud)
         put("movementMode", p.movementMode)
     }
@@ -110,7 +110,7 @@ object ProfileStore {
         val hudArray = o.optJSONArray("hudControls") ?: JSONArray()
         val hud = (0 until hudArray.length()).mapNotNull { i ->
             val h = hudArray.optJSONObject(i) ?: return@mapNotNull null
-            HudControl(h.optString("id", "control$i"), h.optString("label", "BOTÃO"), h.optDouble("x", .5).toFloat().coerceIn(0f, 1f), h.optDouble("y", .5).toFloat().coerceIn(0f, 1f), h.optInt("keyCode", 0), h.optInt("sensitivityX", 50).coerceIn(0, 200), h.optInt("sensitivityY", 50).coerceIn(0, 200))
+            HudControl(h.optString("id", "control$i"), h.optString("label", "BOTÃO"), h.optDouble("x", .5).toFloat().coerceIn(0f, 1f), h.optDouble("y", .5).toFloat().coerceIn(0f, 1f), h.optInt("keyCode", 0), h.optInt("sensitivityX", 50).coerceIn(0, 200), h.optInt("sensitivityY", 50).coerceIn(0, 200), h.optInt("scanCode", 0))
         }
         return GameProfile(
             name = o.optString("name", "Jogo"), packageName = o.optString("package", ""),
