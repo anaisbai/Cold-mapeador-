@@ -365,7 +365,8 @@ class MainActivity : Activity() {
                     curveInput.text.toString().ifBlank { "Suave" }, customMappings.toMap(),
                     triggerInput.text.toString().toIntOrNull() ?: android.view.KeyEvent.KEYCODE_F8,
                     macroRecorder.snapshot(), comboCtrl, comboAlt, comboShift,
-                    mouseGain = mouseSensitivityValue, movementMode = movementMode
+                    mouseGain = mouseSensitivityValue, movementMode = movementMode,
+                    hudControls = ProfileStore.all(this).firstOrNull { it.packageName == pkg }?.hudControls ?: GameProfile.defaultHud()
                 )
                 ProfileStore.save(this, p)
                 macroCount.text = "Perfil salvo: ${p.name}"
