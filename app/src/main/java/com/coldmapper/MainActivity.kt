@@ -151,8 +151,9 @@ class MainActivity : Activity() {
                         packageInput.setText(pkg)
                         profileName.setText(chosen.loadLabel(packageManager).toString())
                         val saved = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
-                        if (saved != null) applyProfileToEditor(saved)
-                        else ProfileStore.setActive(this, pkg)
+                        val selectedProfile = saved ?: GameProfile(chosen.loadLabel(packageManager).toString(), pkg).also { ProfileStore.save(this, it) }
+                        ProfileStore.setActive(this, pkg)
+                        applyProfileToEditor(selectedProfile)
                     }.setNegativeButton("Cancelar", null).show()
             }
         })
