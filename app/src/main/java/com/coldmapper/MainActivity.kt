@@ -5,65 +5,120 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 
 class MainActivity : Activity() {
+    private lateinit var profileName: EditText
+    private lateinit var packageName: EditText
+    private lateinit var sensitivityLabel: TextView
+    private var sensitivity = 50
+    private var invertX = false
+    private var invertY = false
+    private val macroRecorder = MacroRecorder()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("cold_mapper", MODE_PRIVATE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
+            setPadding(22, 24, 22, 28)
             setBackgroundColor(0xFF101820.toInt())
         }
-        fun label(value: String, size: Float = 16f) = TextView(this).apply {
-            text = value; textSize = size; setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 10, 0, 10)
+        fun label(value: String, size: Float = 15f) = TextView(this).apply {
+            text = value; textSize = size; setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 9, 0, 6)
         }
         fun button(value: String, action: () -> Unit) = Button(this).apply {
             text = value; setOnClickListener { action() }
         }
-
-        root.addView(label("COLD MAPEADOR", 24f))
-        root.addView(label("Configuração inicial • Android 8+"))
-        root.addView(label("Perfil ativo: Padrão"))
-        root.addView(button("Ativar mapeamento (Acessibilidade)") {
+        fun edit(hintText: String, value: String = "") = EditText(this).apply {
+            hint = hintText; setSingleLine(true); setText(value); setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFFB0BEC5.toInt())
+        }
+        root.addView(label("COLD MAPEADOR", 25f))
+        root.addView(label("Perfis por jogo • Teclado e mouse"))
+        root.addView(button("Ativar serviço de mapeamento") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
         root.addView(button("Permitir bolinha flutuante") {
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } else {
-                startService(Intent(this, FloatingMenuService::class.java))
+            } else startService(Intent(this, FloatingMenuService::class.java))
+        })
+        root.addView(label("Criar / editar perfil"))
+        profileName = edit("Nome do jogo ou perfil")
+        packageName = edit("Pacote do jogo (ex.: com.exemplo.jogo)")
+        root.addView(profileName); root.addView(packageName)
+        root.addView(button("Carregar perfil pelo pacote") {
+            val p = ProfileStore.all(this).firstOrNull { it.packageName == packageName.text.toString().trim() }
+            if (p != null) {
+                profileName.setText(p.name); sensitivity = p.sensitivity
+                invertX = p.invertX; invertY = p.invertY
+                sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
             }
         })
-        root.addView(label("Sensibilidade do ponteiro (ajuste do app)"))
-        val current = prefs.getInt("sensitivity", 50)
-        val valueLabel = label("$current / 100")
-        root.addView(valueLabel)
+        root.addView(label("Sensibilidade configurada no perfil"))
+        sensitivityLabel = label("Sensibilidade: $sensitivity / 100")
+        root.addView(sensitivityLabel)
         root.addView(SeekBar(this).apply {
-            max = 100; progress = current
+            max = 100; progress = sensitivity
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    valueLabel.text = "$progress / 100"
-                    if (fromUser) prefs.edit().putInt("sensitivity", progress).apply()
+                    sensitivity = progress; sensitivityLabel.text = "Sensibilidade: $progress / 100"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         })
-        root.addView(label("Teclas iniciais: W/A/S/D, Espaço e botão primário do mouse."))
-        root.addView(label("Limitação: esta versão envia toques pontuais. Não implementa ainda joystick contínuo, controle universal da câmera, DPI físico, macros ou perfis automáticos."))
-        root.addView(label("Conecte teclado/mouse por OTG ou Bluetooth nas configurações do Android."))
-        root.addView(button("Abrir configurações de Bluetooth") {
-            startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        val xBox = CheckBox(this).apply { text = "Inverter eixo X"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertX = checked } }
+        val yBox = CheckBox(this).apply { text = "Inverter eixo Y"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertY = checked } }
+        root.addView(xBox); root.addView(yBox)
+        root.addView(label("Macro: adicione toques por posição percentual da tela"))
+        val macroX = edit("X de 0 a 100", "50")
+        val macroY = edit("Y de 0 a 100", "50")
+        root.addView(macroX); root.addView(macroY)
+        root.addView(button("Adicionar toque à macro") {
+            val x = macroX.text.toString().toIntOrNull() ?: 50
+            val y = macroY.text.toString().toIntOrNull() ?: 50
+            macroRecorder.addTap(x, y)
+            macroCount.text = "Passos gravados: ${macroRecorder.snapshot().size}"
         })
-        root.addView(label("Use somente em jogos que permitam esse tipo de controle.", 13f))
+        val macroCount = label("Passos gravados: 0")
+        root.addView(macroCount)
+        root.addView(button("Limpar macro") { macroRecorder.clear(); macroCount.text = "Passos gravados: 0" })
+        root.addView(button("Salvar perfil") {
+            val pkg = packageName.text.toString().trim()
+            if (pkg.isNotEmpty()) {
+                val p = GameProfile(
+                    profileName.text.toString().ifBlank { pkg }, pkg, sensitivity, invertX, invertY,
+                    "Suave", GameProfile.defaultKeys(), android.view.KeyEvent.KEYCODE_F8, macroRecorder.snapshot()
+                )
+                ProfileStore.save(this, p)
+                macroCount.text = "Perfil salvo: ${p.name}"
+            } else macroCount.text = "Informe o pacote do jogo para salvar."
+        })
+        root.addView(label("Perfis salvos"))
+        ProfileStore.all(this).forEach { p ->
+            root.addView(button("Ativar: ${p.name}") {
+                ProfileStore.setActive(this, p.packageName)
+                profileName.setText(p.name); packageName.setText(p.packageName)
+                sensitivity = p.sensitivity; sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
+            })
+        }
+        root.addView(button("Abrir jogo do perfil") {
+            val pkg = packageName.text.toString().trim().ifBlank { ProfileStore.active(this).packageName }
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) startActivity(launch) else macroCount.text = "Jogo não encontrado. Confira o pacote."
+        })
+        root.addView(button("Configurações de Bluetooth") {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        })
+        root.addView(label("Conecte teclado/mouse por OTG ou pareie por Bluetooth nas configurações do Android."))
+        root.addView(label("Limites do Android: sensibilidade/inversão são salvas no perfil, mas não alteram o DPI físico nem interceptam o movimento relativo do mouse em qualquer jogo. Macros enviam toques por Acessibilidade; teste apenas em jogos que permitam automação.", 13f))
         setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 }
