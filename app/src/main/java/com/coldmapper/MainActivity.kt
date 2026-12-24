@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.ViewGroup
+import android.view.View
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -101,6 +103,42 @@ class MainActivity : Activity() {
             } else mapStatus.text = "Informe código da tecla, X e Y."
         })
         root.addView(mapStatus)
+        root.addView(label("Editor visual: arraste os marcadores"))
+        val visualEditor = MappingEditorView(this, customMappings) { changed ->
+            customMappings.clear()
+            customMappings.putAll(changed)
+            mapStatus.text = "Mapeamentos: " + customMappings.size
+        }
+        root.addView(visualEditor, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 430
+        ))
+        root.addView(label("Mouse e câmera"))
+        root.addView(label("O Android não entrega movimento relativo do mouse ao serviço de acessibilidade em todos os jogos. Sensibilidade, curva e inversão ficam configuradas no perfil, mas o controle de câmera exige suporte do sistema/jogo.", 13f))
+        val mouseSensitivity = SeekBar(this).apply { max = 200; progress = 100 }
+        root.addView(label("Multiplicador de movimento do mouse (pré-configuração)"))
+        root.addView(mouseSensitivity)
+        root.addView(label("Botões: M1 = botão esquerdo; M2 = botão direito. Arraste M1/M2 no editor para posicionar."))
+        root.addView(label("DPI físico"))
+        root.addView(button("Abrir configurações de velocidade do ponteiro") {
+            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        })
+        root.addView(label("O aplicativo não consegue alterar o DPI físico de qualquer mouse; ajuste-o no próprio mouse quando houver suporte.", 13f))
+        root.addView(label("Cursor / bolinha flutuante"))
+        val cursorSize = SeekBar(this).apply { max = 80; progress = 24 }
+        val cursorOpacity = SeekBar(this).apply { max = 100; progress = 85 }
+        val cursorVisible = CheckBox(this).apply { text = "Mostrar bolinha"; isChecked = true; setTextColor(-1) }
+        root.addView(label("Tamanho da bolinha")); root.addView(cursorSize)
+        root.addView(label("Opacidade")); root.addView(cursorOpacity); root.addView(cursorVisible)
+        root.addView(button("Aplicar aparência da bolinha") {
+            getSharedPreferences("cold_mapper_ui", MODE_PRIVATE).edit()
+                .putInt("cursor_size", 32 + cursorSize.progress)
+                .putInt("cursor_opacity", cursorOpacity.progress)
+                .putBoolean("cursor_visible", cursorVisible.isChecked).apply()
+            if (Settings.canDrawOverlays(this)) {
+                stopService(Intent(this, FloatingMenuService::class.java))
+                startService(Intent(this, FloatingMenuService::class.java))
+            }
+        })
         root.addView(label("Combinação para executar macro"))
         val triggerInput = edit("Código da tecla de ativação (F8 =  B0)", android.view.KeyEvent.KEYCODE_F8.toString())
         val ctrlBox = CheckBox(this).apply { text = "Exigir Ctrl"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboCtrl = v } }
