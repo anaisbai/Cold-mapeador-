@@ -161,6 +161,33 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Cancelar", null).show()
             }
         })
+        movementModeLabel = label("Movimento: $movementMode")
+        root.addView(movementModeLabel)
+        root.addView(button("Modo de movimento: WASD / JOYSTICK") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Escolher controle de movimento")
+                .setItems(arrayOf("WASD (teclas)", "Joystick virtual")) { _, which ->
+                    movementMode = if (which == 1) "JOYSTICK" else "WASD"
+                    movementModeLabel.text = "Movimento: $movementMode"
+                }.show()
+        })
+        root.addView(button("Remover jogo selecionado") {
+            val pkg = packageInput.text.toString().trim()
+            if (pkg.isBlank()) mapStatusMessage("Nenhum jogo selecionado.")
+            else {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Remover perfil?")
+                    .setMessage("O perfil salvo deste jogo será removido.")
+                    .setPositiveButton("Remover") { _, _ ->
+                        ProfileStore.remove(this, pkg)
+                        packageInput.setText("")
+                        profileName.setText("")
+                        movementMode = "WASD"
+                        movementModeLabel.text = "Movimento: WASD"
+                        mapStatusMessage("Perfil removido.")
+                    }.setNegativeButton("Cancelar", null).show()
+            }
+        })
         root.addView(button("Abrir jogo selecionado") {
             val pkg = packageInput.text.toString().trim()
             val launch = packageManager.getLaunchIntentForPackage(pkg)
@@ -360,7 +387,9 @@ class MainActivity : Activity() {
         })
         root.addView(label("Conecte teclado/mouse por OTG ou pareie por Bluetooth nas configurações do Android."))
         root.addView(label("Limites do Android: sensibilidade/inversão são salvas no perfil, mas não alteram o DPI físico nem interceptam o movimento relativo do mouse em qualquer jogo. Macros enviam toques por Acessibilidade; teste apenas em jogos que permitam automação.", 13f))
-        val scroll = ScrollView(this).apply { addView(root) }
+        val savedProfile = ProfileStore.active(this)
+        if (savedProfile.packageName.isNotBlank()) applyProfileToEditor(savedProfile)
+                val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 }
