@@ -10,36 +10,37 @@ import android.view.accessibility.AccessibilityEvent
 
 class KeyMapperAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
-    private var currentPackage = ""
     private var activeProfile: GameProfile? = null
+    private var currentPackage = ""
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
-        if (pkg != packageName && pkg != currentPackage) {
-            currentPackage = pkg
-            val match = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
-            activeProfile = match
-            if (match != null) ProfileStore.setActive(this, match.packageName)
-        }
+        if (pkg == packageName || pkg == currentPackage) return
+        currentPackage = pkg
+        activeProfile = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
+        activeProfile?.let { ProfileStore.setActive(this, it.packageName) }
     }
 
     override fun onInterrupt() { handler.removeCallbacksAndMessages(null) }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
         val profile = activeProfile ?: ProfileStore.active(this)
-        if (event.keyCode == profile.macroTrigger && profile.macroSteps.isNotEmpty()) {
-            playMacro(profile.macroSteps)
-            return true
+        val requiredModifiers = (!profile.comboCtrl || event.isCtrlPressed) &&
+            (!profile.comboAlt || event.isAltPressed) &&
+            (!profile.comboShift || event.isShiftPressed)
+        if (event.keyCode == profile.macroTrigger && requiredModifiers) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && profile.macroSteps.isNotEmpty()) playMacro(profile.macroSteps)
+            return profile.macroSteps.isNotEmpty()
         }
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
         val point = profile.keyPoints[event.keyCode] ?: return false
         dispatchTap(point.first, point.second)
         return true
     }
 
     private fun dispatchTap(x: Float, y: Float) {
-        val metrics = resources.displayMetrics
-        val path = Path().apply { moveTo(metrics.widthPixels * x.coerceIn(0f, 1f), metrics.heightPixels * y.coerceIn(0f, 1f)) }
+        val dm = resources.displayMetrics
+        val path = Path().apply { moveTo(dm.widthPixels * x.coerceIn(0f, 1f), dm.heightPixels * y.coerceIn(0f, 1f)) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 65))
             .build()
@@ -48,10 +49,11 @@ class KeyMapperAccessibilityService : AccessibilityService() {
 
     private fun playMacro(steps: List<MacroStep>) {
         handler.removeCallbacksAndMessages(null)
-        var elapsed = 0L
+        var delay = 0L
         steps.forEach { step ->
-            handler.postDelayed({ dispatchTap(step.x, step.y) }, elapsed)
-            elapsed += step.delayMs.coerceIn(40L, 2000L)
+            val x = step.x; val y = step.y
+            handler.postDelayed({ dispatchTap(x, y) }, delay)
+            delay += step.delayMs.coerceIn(40L, 2000L)
         }
     }
 }
