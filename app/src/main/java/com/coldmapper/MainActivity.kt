@@ -128,11 +128,19 @@ class MainActivity : Activity() {
         root.addView(label("Multiplicador de movimento do mouse (pré-configuração)"))
         root.addView(mouseSensitivity)
         root.addView(label("Botões: M1 = botão esquerdo; M2 = botão direito. Arraste M1/M2 no editor para posicionar."))
-        root.addView(label("DPI físico"))
-        root.addView(button("Abrir configurações de velocidade do ponteiro") {
-            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        root.addView(label("Velocidade do ponteiro do Android (não altera o DPI físico)"))
+        val pointerSpeed = SeekBar(this).apply { max = 14; progress = 7 }
+        root.addView(pointerSpeed)
+        root.addView(button("Aplicar velocidade do ponteiro do Android") {
+            if (!Settings.System.canWrite(this)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + packageName)))
+            } else {
+                val speed = pointerSpeed.progress - 7
+                val saved = runCatching { Settings.System.putInt(contentResolver, "pointer_speed", speed) }.getOrDefault(false)
+                mapStatus.text = if (saved) "Velocidade do ponteiro aplicada: " + speed else "O sistema não permitiu alterar a velocidade."
+            }
         })
-        root.addView(label("O aplicativo não consegue alterar o DPI físico de qualquer mouse; ajuste-o no próprio mouse quando houver suporte.", 13f))
+        root.addView(label("O DPI físico continua sendo ajustado no próprio mouse quando ele oferece essa opção.", 13f))
         root.addView(label("Cursor / bolinha flutuante"))
         val cursorSize = SeekBar(this).apply { max = 80; progress = 24 }
         val cursorOpacity = SeekBar(this).apply { max = 100; progress = 85 }
