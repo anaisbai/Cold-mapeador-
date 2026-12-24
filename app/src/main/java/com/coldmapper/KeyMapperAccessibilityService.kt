@@ -8,11 +8,24 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
+/**
+ * Mapeamento por gestos de acessibilidade.
+ * Teclas de movimento mantêm toques simultâneos nas posições configuradas.
+ * A câmera por mouse continua dependendo de uma API suportada pelo jogo/sistema.
+ */
 class KeyMapperAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var activeProfile: GameProfile? = null
     private var currentPackage = ""
-    private val repeatJobs = mutableMapOf<Int, Runnable>()
+    private val heldKeys = linkedSetOf<Int>()
+    private var holdGeneration = 0
+    private var macroGeneration = 0
+    private var macroRunning = false
+
+    private val movementKeys = setOf(
+        KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A,
+        KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D
+    )
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
@@ -20,58 +33,123 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         currentPackage = pkg
         activeProfile = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
         activeProfile?.let { ProfileStore.setActive(this, it.packageName) }
+        releaseAllKeys()
     }
 
-    override fun onInterrupt() { handler.removeCallbacksAndMessages(null); repeatJobs.clear() }
+    override fun onInterrupt() {
+        releaseAllKeys()
+        cancelMacro()
+    }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val profile = activeProfile ?: ProfileStore.active(this)
         val requiredModifiers = (!profile.comboCtrl || event.isCtrlPressed) &&
             (!profile.comboAlt || event.isAltPressed) &&
             (!profile.comboShift || event.isShiftPressed)
+
         if (event.keyCode == profile.macroTrigger && requiredModifiers) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && profile.macroSteps.isNotEmpty()) playMacro(profile.macroSteps)
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && profile.macroSteps.isNotEmpty()) {
+                playMacro(profile.macroSteps)
+            }
             return profile.macroSteps.isNotEmpty()
         }
+
         val point = profile.keyPoints[event.keyCode] ?: return false
-        val continuous = event.keyCode == KeyEvent.KEYCODE_W || event.keyCode == KeyEvent.KEYCODE_A ||
-            event.keyCode == KeyEvent.KEYCODE_S || event.keyCode == KeyEvent.KEYCODE_D
-        if (continuous) {
-            if (event.action == KeyEvent.ACTION_DOWN && !repeatJobs.containsKey(event.keyCode)) {
-                val job = object : Runnable {
-                    override fun run() {
-                        dispatchTap(point.first, point.second)
-                        if (repeatJobs[event.keyCode] === this) handler.postDelayed(this, 110L)
-                    }
+        if (event.keyCode in movementKeys) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (!macroRunning && heldKeys.add(event.keyCode)) dispatchHeldKeys(profile)
                 }
-                repeatJobs[event.keyCode] = job
-                handler.post(job)
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                repeatJobs.remove(event.keyCode)?.let { handler.removeCallbacks(it) }
+                KeyEvent.ACTION_UP -> {
+                    if (heldKeys.remove(event.keyCode)) dispatchHeldKeys(profile)
+                }
             }
             return true
         }
+
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
         dispatchTap(point.first, point.second)
         return true
     }
 
-    private fun dispatchTap(x: Float, y: Float) {
+    /**
+     * Acessibilidade não oferece joystick analógico universal. Este modo mantém
+     * pressionadas as posições configuradas, inclusive combinações de teclas.
+     * O gesto é renovado antes de expirar enquanto as teclas continuarem pressionadas.
+     */
+    private fun dispatchHeldKeys(profile: GameProfile) {
+        val generation = ++holdGeneration
+        if (heldKeys.isEmpty() || macroRunning) return
+
         val dm = resources.displayMetrics
-        val path = Path().apply { moveTo(dm.widthPixels * x.coerceIn(0f, 1f), dm.heightPixels * y.coerceIn(0f, 1f)) }
+        val builder = GestureDescription.Builder()
+        heldKeys.forEach { key ->
+            val point = profile.keyPoints[key] ?: return@forEach
+            val path = Path().apply {
+                moveTo(
+                    dm.widthPixels * point.first.coerceIn(0f, 1f),
+                    dm.heightPixels * point.second.coerceIn(0f, 1f)
+                )
+            }
+            builder.addStroke(GestureDescription.StrokeDescription(path, 0, 9_000L))
+        }
+        runCatching {
+            dispatchGesture(builder.build(), object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    if (generation == holdGeneration && heldKeys.isNotEmpty() && !macroRunning) {
+                        dispatchHeldKeys(profile)
+                    }
+                }
+            }, handler)
+        }
+    }
+
+    private fun releaseAllKeys() {
+        heldKeys.clear()
+        holdGeneration++
+    }
+
+    private fun dispatchTap(x: Float, y: Float, onDone: (() -> Unit)? = null) {
+        val dm = resources.displayMetrics
+        val path = Path().apply {
+            moveTo(dm.widthPixels * x.coerceIn(0f, 1f), dm.heightPixels * y.coerceIn(0f, 1f))
+        }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 65))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 70L))
             .build()
-        dispatchGesture(gesture, null, null)
+        dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { onDone?.invoke() }
+            override fun onCancelled(gestureDescription: GestureDescription?) { onDone?.invoke() }
+        }, handler)
+    }
+
+    private fun cancelMacro() {
+        macroGeneration++
+        macroRunning = false
+        handler.removeCallbacksAndMessages(null)
     }
 
     private fun playMacro(steps: List<MacroStep>) {
-        handler.removeCallbacksAndMessages(null)
-        var delay = 0L
-        steps.forEach { step ->
-            val x = step.x; val y = step.y
-            handler.postDelayed({ dispatchTap(x, y) }, delay)
-            delay += step.delayMs.coerceIn(40L, 2000L)
+        if (steps.isEmpty()) return
+        releaseAllKeys()
+        cancelMacro()
+        macroRunning = true
+        val generation = macroGeneration
+        playMacroStep(steps, 0, generation)
+    }
+
+    private fun playMacroStep(steps: List<MacroStep>, index: Int, generation: Int) {
+        if (generation != macroGeneration || index >= steps.size) {
+            if (generation == macroGeneration) macroRunning = false
+            return
         }
+        val step = steps[index]
+        handler.postDelayed({
+            if (generation != macroGeneration) return@postDelayed
+            dispatchTap(step.x, step.y) {
+                val pause = step.delayMs.coerceIn(40L, 2_000L)
+                handler.postDelayed({ playMacroStep(steps, index + 1, generation) }, pause)
+            }
+        }, 0L)
     }
 }
