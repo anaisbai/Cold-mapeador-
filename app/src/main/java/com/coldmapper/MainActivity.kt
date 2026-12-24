@@ -213,7 +213,10 @@ class MainActivity : Activity() {
         root.addView(mouseMotionLabel)
         root.addView(label("Teste M1/M2: os botões são identificados nesta tela. O Android não permite encaminhá-los universalmente para jogos de terceiros."))
         root.addView(label("Velocidade do ponteiro do Android (não altera o DPI físico)"))
-        val pointerSpeed = SeekBar(this).apply { max = 14; progress = 7 }
+        val pointerSpeed = SeekBar(this).apply {
+            max = 14
+            progress = (runCatching { Settings.System.getInt(contentResolver, "pointer_speed", 0) }.getOrDefault(0) + 7).coerceIn(0, 14)
+        }
         root.addView(pointerSpeed)
         root.addView(button("Aplicar velocidade do ponteiro do Android") {
             if (!Settings.System.canWrite(this)) {
@@ -226,9 +229,14 @@ class MainActivity : Activity() {
         })
         root.addView(label("O DPI físico continua sendo ajustado no próprio mouse quando ele oferece essa opção.", 13f))
         root.addView(label("Bolinha flutuante (não oculta o cursor do sistema)"))
-        val cursorSize = SeekBar(this).apply { max = 80; progress = 24 }
-        val cursorOpacity = SeekBar(this).apply { max = 100; progress = 85 }
-        val cursorVisible = CheckBox(this).apply { text = "Mostrar bolinha"; isChecked = true; setTextColor(-1) }
+        val cursorPrefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
+        val cursorSize = SeekBar(this).apply { max = 80; progress = (cursorPrefs.getInt("cursor_size", 56) - 32).coerceIn(0, 80) }
+        val cursorOpacity = SeekBar(this).apply { max = 100; progress = cursorPrefs.getInt("cursor_opacity", 85).coerceIn(0, 100) }
+        val cursorVisible = CheckBox(this).apply {
+            text = "Mostrar bolinha"
+            isChecked = cursorPrefs.getBoolean("cursor_visible", true)
+            setTextColor(-1)
+        }
         root.addView(label("Tamanho da bolinha")); root.addView(cursorSize)
         root.addView(label("Opacidade")); root.addView(cursorOpacity); root.addView(cursorVisible)
         root.addView(button("Aplicar aparência da bolinha") {
