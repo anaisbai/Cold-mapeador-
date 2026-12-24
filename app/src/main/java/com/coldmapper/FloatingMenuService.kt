@@ -199,7 +199,7 @@ class FloatingMenuService : Service() {
             if (!awaitingKey || selected !in controls.indices) return super.onKeyDown(keyCode, event)
             if (keyCode == KeyEvent.KEYCODE_BACK) return true
             val label = keyLabel(event, keyCode) ?: return true
-            controls[selected] = controls[selected].copy(label = label, keyCode = keyCode)
+            controls[selected] = controls[selected].copy(label = label, keyCode = keyCode, scanCode = event.scanCode)
             setKeyboardCapture(false)
             Toast.makeText(this@FloatingMenuService, "Tecla $label atribuída.", Toast.LENGTH_SHORT).show()
             invalidate()
@@ -207,7 +207,7 @@ class FloatingMenuService : Service() {
         }
 
         private fun keyLabel(event: KeyEvent, keyCode: Int): String? {
-            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return null
+            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return if (event.scanCode != 0) "SC${event.scanCode}" else null
             val unicode = event.unicodeChar
             if (unicode != 0 && !Character.isISOControl(unicode)) {
                 return String(Character.toChars(unicode)).uppercase()
