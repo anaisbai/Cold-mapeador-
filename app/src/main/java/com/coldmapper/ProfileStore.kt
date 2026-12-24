@@ -20,14 +20,14 @@ data class GameProfile(
     val comboShift: Boolean = false
 ) {
     companion object {
-        fun defaultKeys() = mapOf(
+        fun defaultKeys(): Map<Int, Pair<Float, Float>> = mapOf<Int, Pair<Float, Float>>(
             android.view.KeyEvent.KEYCODE_W to (.50f to .78f),
             android.view.KeyEvent.KEYCODE_A to (.42f to .84f),
             android.view.KeyEvent.KEYCODE_S to (.50f to .90f),
             android.view.KeyEvent.KEYCODE_D to (.58f to .84f),
             android.view.KeyEvent.KEYCODE_SPACE to (.88f to .82f),
-            android.view.KeyEvent.KEYCODE_BUTTON_PRIMARY to (.90f to .90f),
-            android.view.KeyEvent.KEYCODE_BUTTON_SECONDARY to (.82f to .90f)
+            android.view.KeyEvent.KEYCODE_BUTTON_1 to (.90f to .90f),
+            android.view.KeyEvent.KEYCODE_BUTTON_2 to (.82f to .90f)
         )
     }
 }
