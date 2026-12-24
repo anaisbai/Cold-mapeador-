@@ -166,6 +166,7 @@ class FloatingMenuService : Service() {
         }
         action("+ TECLA") { canvas.addControl("TECLA") }
         action("+ ANALÓGICO") { canvas.addControl("ANALÓGICO") }
+        action("+ SUSPENDER") { canvas.addControl("SUSPENDER") }
         action("SALVAR") {
             val latest = ProfileStore.all(this).firstOrNull { it.packageName == profile.packageName } ?: profile
             ProfileStore.save(this, latest.copy(hudControls = canvas.controls.toList()))
@@ -264,8 +265,8 @@ class FloatingMenuService : Service() {
             val id = "overlay_${label.lowercase()}_${System.currentTimeMillis()}"
             controls.add(HudControl(id, if (label == "TECLA") "?" else label, .5f, .55f))
             selected = controls.lastIndex
-            if (label == "TECLA") {
-                Toast.makeText(this@FloatingMenuService, "Clique no botão vazio e pressione a tecla desejada no teclado.", Toast.LENGTH_LONG).show()
+            if (label == "TECLA" || label == "SUSPENDER") {
+                Toast.makeText(this@FloatingMenuService, if (label == "SUSPENDER") "Toque na bolinha SUSPENDER e pressione a tecla que alternará o cursor." else "Clique no botão vazio e pressione a tecla desejada no teclado.", Toast.LENGTH_LONG).show()
             }
             invalidate()
         }
@@ -301,7 +302,7 @@ class FloatingMenuService : Service() {
             paint.color = Color.WHITE
             paint.textSize = 13f
             paint.textAlign = Paint.Align.LEFT
-            val hint = if (awaitingKey) "Pressione agora a tecla que deseja atribuir" else "Arraste para mover • toque em ? e pressione uma tecla"
+            val hint = if (awaitingKey) "Pressione agora a tecla que deseja atribuir" else "Arraste para mover • toque em ? ou SUSPENDER para atribuir tecla"
             canvas.drawText(hint, 12f, height - 16f, paint)
         }
 
