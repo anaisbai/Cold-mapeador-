@@ -54,7 +54,9 @@ class KeyMapperAccessibilityService : AccessibilityService() {
             return profile.macroSteps.isNotEmpty()
         }
 
-        val point = profile.keyPoints[event.keyCode] ?: return false
+        val point = profile.keyPoints[event.keyCode]
+            ?: profile.hudControls.firstOrNull { it.keyCode == event.keyCode }?.let { it.x to it.y }
+            ?: return false
 
         // Alguns teclados/adaptadores OTG expõem os botões do mouse como KeyEvent.
         // Nesses dispositivos, M1/M2 podem acionar os pontos configurados.
@@ -97,7 +99,9 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         val dm = resources.displayMetrics
         val builder = GestureDescription.Builder()
         heldKeys.forEach { key ->
-            val point = profile.keyPoints[key] ?: return@forEach
+            val point = profile.keyPoints[key]
+                ?: profile.hudControls.firstOrNull { it.keyCode == key }?.let { it.x to it.y }
+                ?: return@forEach
             val path = Path().apply {
                 moveTo(
                     dm.widthPixels * point.first.coerceIn(0f, 1f),
