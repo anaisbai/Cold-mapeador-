@@ -12,6 +12,8 @@ class ShellService : IShell.Stub() {
     private external fun openMouse(): Int
     private external fun grab(fd: Int, on: Boolean)
     private external fun readEvent(fd: Int, out: IntArray): Boolean
+    private external fun openTouch(): Int
+    private external fun tapTouch(fd: Int)
 
     private val points = LinkedHashMap<Int, Pair<Float, Float>>()
     private var downTime = 0L
@@ -19,6 +21,8 @@ class ShellService : IShell.Stub() {
     @Volatile private var grabbed = false
     @Volatile private var callback: IMouse? = null
     private var reading = false
+    private var touchFd = -1
+    private val touchLock = Any()
 
     private val manager: Any by lazy {
         val c = runCatching { Class.forName("android.hardware.input.InputManagerGlobal") }
@@ -91,6 +95,22 @@ class ShellService : IShell.Stub() {
     override fun setGrab(on: Boolean) {
         grabbed = on
         if (fd >= 0) grab(fd, on)
+        if (on) hidePointer()
+    }
+
+    // Um toque "de tela" no cantinho faz o Android esconder a seta do mouse.
+    private fun hidePointer() {
+        thread {
+            runCatching {
+                synchronized(touchLock) {
+                    if (touchFd < 0) {
+                        touchFd = openTouch()
+                        Thread.sleep(700)
+                    }
+                    if (touchFd >= 0) tapTouch(touchFd)
+                }
+            }
+        }
     }
 
     override fun destroy() = exitProcess(0)
