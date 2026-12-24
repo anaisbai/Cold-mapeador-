@@ -189,7 +189,7 @@ class FloatingMenuService : Service() {
             } else {
                 lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             }
-            runCatching { windowManager?.updateViewLayout(editorRoot, lp) }
+            val root = editorRoot ?: return\n            runCatching { windowManager?.updateViewLayout(root, lp) }
             if (enabled) requestFocus()
             invalidate()
         }
@@ -198,6 +198,25 @@ class FloatingMenuService : Service() {
             if (!awaitingKey || selected !in controls.indices) return super.onKeyDown(keyCode, event)
             if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_UNKNOWN) return true
             val label = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").replace("_", " ")
+            controls[selected] = controls[selected].copy(label = label, keyCode = keyCode)
+            setKeyboardCapture(false)
+            Toast.makeText(this@FloatingMenuService, "Tecla $label atribuída.", Toast.LENGTH_SHORT).show()
+            invalidate()
+            return true
+        }
+
+        private fun keyLabel(event: KeyEvent, keyCode: Int): String? {
+            val unicode = event.unicodeChar
+            if (unicode != 0 && !Character.isISOControl(unicode)) {
+                return String(Character.toChars(unicode)).uppercase()
+            }
+            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return null
+            return KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").replace("_", " ")
+        }
+
+        override fun onKeyMultiple(keyCode: Int, repeatCount: Int, event: KeyEvent): Boolean {
+            if (!awaitingKey || selected !in controls.indices) return super.onKeyMultiple(keyCode, repeatCount, event)
+            val label = keyLabel(event, keyCode) ?: return true
             controls[selected] = controls[selected].copy(label = label, keyCode = keyCode)
             setKeyboardCapture(false)
             Toast.makeText(this@FloatingMenuService, "Tecla $label atribuída.", Toast.LENGTH_SHORT).show()
