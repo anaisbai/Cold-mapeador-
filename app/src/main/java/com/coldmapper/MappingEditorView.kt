@@ -30,6 +30,13 @@ class MappingEditorView(
         KeyEvent.KEYCODE_BUTTON_1 to "M1", KeyEvent.KEYCODE_BUTTON_2 to "M2"
     )
 
+    fun setMappings(newMappings: Map<Int, Pair<Float, Float>>) {
+        points.clear()
+        points.putAll(newMappings)
+        selected = -1
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(Color.rgb(27, 39, 49))
