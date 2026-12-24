@@ -4,20 +4,30 @@ plugins {
 }
 
 android {
-    namespace = "com.coldmapper"
-    compileSdk = 35
+    namespace = "com.mapeador"
+    compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.coldmapper"
-        minSdk = 26
-        targetSdk = 32
+        applicationId = "com.mapeador"
+        minSdk = 30
+        targetSdk = 34
         versionCode = 2
-        versionName = "1.0.1"
+        versionName = "2.0"
     }
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
+    buildFeatures {
+        aidl = true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
@@ -25,5 +35,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
