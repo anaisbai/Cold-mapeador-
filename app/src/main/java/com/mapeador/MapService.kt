@@ -377,7 +377,6 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         look?.released = true
         look = null
         injector.pump()
-        buttons.filter { it.type == "SUSPENDER" }.forEach { paint(it) }
         Toast.makeText(this, if (cameraSuspended) "Visão XY suspensa" else "Visão XY retomada", Toast.LENGTH_SHORT).show()
     }
 
