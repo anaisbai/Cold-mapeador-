@@ -54,8 +54,12 @@ class KeyMapperAccessibilityService : AccessibilityService() {
             return profile.macroSteps.isNotEmpty()
         }
 
+        val mappedControl = profile.hudControls.firstOrNull {
+            (event.keyCode != KeyEvent.KEYCODE_UNKNOWN && it.keyCode == event.keyCode) ||
+                (event.scanCode != 0 && it.scanCode == event.scanCode)
+        }
         val point = profile.keyPoints[event.keyCode]
-            ?: profile.hudControls.firstOrNull { it.keyCode == event.keyCode }?.let { it.x to it.y }
+            ?: mappedControl?.let { it.x to it.y }
             ?: return false
 
         // Alguns teclados/adaptadores OTG expõem os botões do mouse como KeyEvent.
