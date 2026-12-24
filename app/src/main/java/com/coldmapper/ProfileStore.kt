@@ -9,6 +9,7 @@ data class GameProfile(
     val name: String,
     val packageName: String,
     val sensitivity: Int = 50,
+    val mouseGain: Int = 100,
     val invertX: Boolean = false,
     val invertY: Boolean = false,
     val curve: String = "Suave",
@@ -66,7 +67,7 @@ object ProfileStore {
 
     private fun encode(p: GameProfile) = JSONObject().apply {
         put("name", p.name); put("package", p.packageName); put("sensitivity", p.sensitivity)
-        put("invertX", p.invertX); put("invertY", p.invertY); put("curve", p.curve)
+        put("mouseGain", p.mouseGain); put("invertX", p.invertX); put("invertY", p.invertY); put("curve", p.curve)
         put("macroTrigger", p.macroTrigger); put("comboCtrl", p.comboCtrl)
         put("comboAlt", p.comboAlt); put("comboShift", p.comboShift)
         val keys = JSONObject()
@@ -92,7 +93,7 @@ object ProfileStore {
         }
         return GameProfile(
             name = o.optString("name", "Jogo"), packageName = o.optString("package", ""),
-            sensitivity = o.optInt("sensitivity", 50), invertX = o.optBoolean("invertX"),
+            sensitivity = o.optInt("sensitivity", 50), mouseGain = o.optInt("mouseGain", 100), invertX = o.optBoolean("invertX"),
             invertY = o.optBoolean("invertY"), curve = o.optString("curve", "Suave"),
             keyPoints = if (k.isEmpty()) GameProfile.defaultKeys() else k,
             macroTrigger = o.optInt("macroTrigger", android.view.KeyEvent.KEYCODE_F8),
