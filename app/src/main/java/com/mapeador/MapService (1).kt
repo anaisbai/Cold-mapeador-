@@ -507,7 +507,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         val my = dy * speed * prefs.getFloat("sy", 1f) * if (prefs.getBoolean("iy", false)) -1 else 1
         // Atirando, o mouse arrasta o próprio dedo do tiro (é assim que se sobe capa).
         val fire = fingers.entries.firstOrNull { it.key.type == "ATIRAR" }?.value
-        if (fire != null) dragFire(fire, mx, my) else moveLook(mx, my)
+         moveLook(mx, my)
     }
 
     private fun dragFire(f: Injector.Finger, mx: Float, my: Float) {
@@ -550,7 +550,6 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         val b = buttons.firstOrNull { it.type == type } ?: return
         if (down) {
             fingers.remove(b)?.released = true
-            if (type == "ATIRAR") { handler.removeCallbacks(stopLook); stopLook.run() }
             val (x, y) = center(b)
             val f = injector.down(x, y) ?: return
             if (type == "MIRAR") f.released = true else fingers[b] = f
