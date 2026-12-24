@@ -55,6 +55,19 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         }
 
         val point = profile.keyPoints[event.keyCode] ?: return false
+
+        // Alguns teclados/adaptadores OTG expõem os botões do mouse como KeyEvent.
+        // Nesses dispositivos, M1/M2 podem acionar os pontos configurados.
+        // Muitos mouses entregam MotionEvent em vez de KeyEvent; esse caso não é
+        // interceptável universalmente por AccessibilityService.
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_1 ||
+            event.keyCode == KeyEvent.KEYCODE_BUTTON_2) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                dispatchTap(point.first, point.second)
+            }
+            return true
+        }
+
         if (event.keyCode in movementKeys) {
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
