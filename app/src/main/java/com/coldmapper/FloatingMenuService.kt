@@ -40,6 +40,7 @@ class FloatingMenuService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        startAsForegroundService()
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         val prefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
         if (!prefs.getBoolean("cursor_visible", true)) { stopSelf(); return }
