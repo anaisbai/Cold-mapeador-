@@ -42,11 +42,34 @@ class MainActivity : Activity() {
     private lateinit var shiftBox: CheckBox
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE) && (event.action == MotionEvent.ACTION_HOVER_MOVE || event.action == MotionEvent.ACTION_MOVE)) {
-            val rawX = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
-            val rawY = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
-            val processed = MouseMotionProcessor.apply(rawX, rawY, mouseSensitivityValue, invertX, invertY, mouseCurveValue)
-            mouseMotionLabel?.text = "Delta ajustado: X %.2f / Y %.2f".format(processed.first, processed.second)
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            val buttonNames = mutableListOf<String>()
+            if (event.buttonState and MotionEvent.BUTTON_PRIMARY != 0) buttonNames += "M1 pressionado"
+            if (event.buttonState and MotionEvent.BUTTON_SECONDARY != 0) buttonNames += "M2 pressionado"
+            if (event.buttonState and MotionEvent.BUTTON_TERTIARY != 0) buttonNames += "M3 pressionado"
+
+            if (event.action == MotionEvent.ACTION_HOVER_MOVE || event.action == MotionEvent.ACTION_MOVE) {
+                val rawX = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+                val rawY = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+                val currentCurve = curveInput.text.toString().ifBlank { mouseCurveValue }
+                val effectiveSensitivity = (sensitivity * 2 * mouseSensitivityValue / 100).coerceIn(0, 200)
+                val processed = MouseMotionProcessor.apply(
+                    rawX, rawY, effectiveSensitivity, invertX, invertY, currentCurve
+                )
+                val buttons = if (buttonNames.isEmpty()) "nenhum botão" else buttonNames.joinToString()
+                mouseMotionLabel?.text = "Mouse: X %.2f / Y %.2f • %s".format(processed.first, processed.second, buttons)
+            } else if (event.action == MotionEvent.ACTION_BUTTON_PRESS ||
+                event.action == MotionEvent.ACTION_BUTTON_RELEASE ||
+                event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
+                val changedButton = when (event.actionButton) {
+                    MotionEvent.BUTTON_PRIMARY -> "M1"
+                    MotionEvent.BUTTON_SECONDARY -> "M2"
+                    MotionEvent.BUTTON_TERTIARY -> "M3"
+                    else -> "botão"
+                }
+                val state = if (event.action == MotionEvent.ACTION_BUTTON_RELEASE || event.action == MotionEvent.ACTION_UP) "solto" else "pressionado"
+                mouseMotionLabel?.text = "$changedButton $state (teste local do mouse)"
+            }
         }
         return super.dispatchGenericMotionEvent(event)
     }
@@ -182,7 +205,7 @@ class MainActivity : Activity() {
         root.addView(mouseSensitivity)
         mouseMotionLabel = label("Movimento do mouse: aguardando dispositivo")
         root.addView(mouseMotionLabel)
-        root.addView(label("Botões: M1 = botão esquerdo; M2 = botão direito. Arraste M1/M2 no editor para posicionar."))
+        root.addView(label("Teste M1/M2: os botões são identificados nesta tela. O Android não permite encaminhá-los universalmente para jogos de terceiros."))
         root.addView(label("Velocidade do ponteiro do Android (não altera o DPI físico)"))
         val pointerSpeed = SeekBar(this).apply { max = 14; progress = 7 }
         root.addView(pointerSpeed)
@@ -196,7 +219,7 @@ class MainActivity : Activity() {
             }
         })
         root.addView(label("O DPI físico continua sendo ajustado no próprio mouse quando ele oferece essa opção.", 13f))
-        root.addView(label("Cursor / bolinha flutuante"))
+        root.addView(label("Bolinha flutuante (não oculta o cursor do sistema)"))
         val cursorSize = SeekBar(this).apply { max = 80; progress = 24 }
         val cursorOpacity = SeekBar(this).apply { max = 100; progress = 85 }
         val cursorVisible = CheckBox(this).apply { text = "Mostrar bolinha"; isChecked = true; setTextColor(-1) }
