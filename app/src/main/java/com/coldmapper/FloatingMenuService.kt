@@ -70,6 +70,12 @@ class FloatingMenuService : Service() {
         }
         addAction("Editar HUD sobre o jogo") { openHudOverlay() }
         addAction("Abrir configurações") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        addAction("Suspender / Retomar mapeamento") {
+            val prefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
+            val suspended = !prefs.getBoolean("mapping_suspended", false)
+            prefs.edit().putBoolean("mapping_suspended", suspended).apply()
+            Toast.makeText(this, if (suspended) "Mapeamento suspenso." else "Mapeamento retomado.", Toast.LENGTH_SHORT).show()
+        }
         addAction("Esconder bolinha") { stopSelf() }
         addAction("X  Fechar menu") { actions.visibility = View.GONE }
         addAction("Desativar bolinha") { stopSelf() }
