@@ -2,6 +2,7 @@ package com.mapeador
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -59,6 +60,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private var selected: Btn? = null
     private var editing = false
     private var playing = false
+    private var cameraSuspended = false
     private lateinit var menu: LinearLayout
     private var profile = 1
     private var game = ""
@@ -124,15 +126,14 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         item("+ Toque") { add("TOQUE") }
         item("+ Segurar") { add("SEGURAR") }
         item("+ WASD") { add("WASD") }
-        item("+ Câmera") { add("CAMERA") }
+        item("+ Visão XY") { add("CAMERA") }
+        item("+ Suspender") { add("SUSPENDER") }
         item("+ Atirar") { add("ATIRAR") }
         item("+ Mirar") { add("MIRAR") }
-        item("Sens X") { sens("sx") }
-        item("Sens Y") { sens("sy") }
-        item("Inverter X") { invert("ix") }
-        item("Inverter Y") { invert("iy") }
         item("Maior") { change { it.size += 20 } }
-        item("Menor") { change { it.size = maxOf(60, it.size - 20) } }
+        item("Menor") { change { it.size = maxOf(40, it.size - 20) } }
+        item("Diminuir todas as teclas") { resizeAll(-15) }
+        item("Aumentar todas as teclas") { resizeAll(15) }
         item("Opacidade") { change { it.alpha = if (it.alpha <= 0.3f) 0.9f else it.alpha - 0.2f } }
         item("Apagar") { selected?.let { wm.removeView(it.view); buttons.remove(it); selected = null; save() } }
         item("Copiar") {
@@ -169,6 +170,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private fun setMode(edit: Boolean, play: Boolean) {
         editing = edit
         playing = play
+        cameraSuspended = false
         wasd.clear()
         fingers.clear()
         look = null
@@ -199,18 +201,22 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         b.lp = params(b.size, b.size, b.x, b.y)
         if (!editing) b.lp.flags = b.lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         if (!editing && !playing) b.view.visibility = View.GONE
-        draggable(b.view, b.lp, { select(b) }, { b.x = b.lp.x; b.y = b.lp.y })
+        draggable(b.view, b.lp, { select(b) }, { b.x = b.lp.x; b.y = b.lp.y }, { if (b.type == "CAMERA") openCameraSettings() })
         paint(b)
         wm.addView(b.view, b.lp)
     }
 
     private fun paint(b: Btn) {
         val name = when {
-            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR") -> b.type
+            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR", "SUSPENDER") -> if (b.type == "CAMERA") "VISÃO XY" else b.type
             b.key == 0 -> "?"
             else -> KeyEvent.keyCodeToString(b.key).removePrefix("KEYCODE_")
         }
-        b.view.text = if (b.type == "SEGURAR") "$name\nsegura" else name
+        b.view.text = when (b.type) {
+            "SEGURAR" -> "$name\nsegura"
+            "SUSPENDER" -> if (cameraSuspended) "RETOMAR" else "SUSPENDER"
+            else -> name
+        }
         b.view.background = circle(if (b == selected) Color.rgb(230, 130, 0) else Color.DKGRAY)
         b.view.alpha = b.alpha
     }
@@ -239,7 +245,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_POWER) return false
         if (editing) {
             val b = selected ?: return false
-            if (down && b.type in listOf("TOQUE", "SEGURAR") && code != KeyEvent.KEYCODE_CAPS_LOCK) { b.key = code; paint(b); save() }
+            if (down && b.type != "WASD" && code != KeyEvent.KEYCODE_CAPS_LOCK) { b.key = code; paint(b); save() }
             return true
         }
         if (code == KeyEvent.KEYCODE_CAPS_LOCK) {
@@ -247,6 +253,10 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
             return true
         }
         if (!playing) return false
+        if (buttons.any { it.type == "SUSPENDER" && it.key == code }) {
+            if (down && e.repeatCount == 0) toggleCameraSuspend()
+            return true
+        }
         val dirs = listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)
         val stick = buttons.firstOrNull { it.type == "WASD" }
         if (stick != null && code in dirs) {
@@ -258,6 +268,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         if (hits.isEmpty()) return false
         if (e.repeatCount > 0) return true
         for (b in hits) {
+            if (b.type == "CAMERA" || b.type == "SUSPENDER") continue
             if (down) {
                 val (x, y) = center(b)
                 val f = injector.down(x, y) ?: continue
@@ -290,6 +301,61 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
         injector.pump()
     }
 
+    private fun resizeAll(delta: Int) {
+        buttons.forEach { b ->
+            b.size = (b.size + delta).coerceIn(40, 420)
+            b.lp.width = b.size
+            b.lp.height = b.size
+            paint(b)
+            wm.updateViewLayout(b.view, b.lp)
+        }
+        save()
+        Toast.makeText(this, if (delta < 0) "Todos os botões diminuídos" else "Todos os botões aumentados", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleCameraSuspend() {
+        cameraSuspended = !cameraSuspended
+        handler.removeCallbacks(stopLook)
+        look?.released = true
+        look = null
+        injector.pump()
+        buttons.filter { it.type == "SUSPENDER" }.forEach { paint(it) }
+        Toast.makeText(this, if (cameraSuspended) "Visão XY suspensa" else "Visão XY retomada", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openCameraSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 4)
+        }
+        val xLabel = TextView(this)
+        val yLabel = TextView(this)
+        val xSeek = SeekBar(this).apply { max = 300; progress = (prefs.getFloat("sx", 1f) * 100).toInt().coerceIn(25, 300) }
+        val ySeek = SeekBar(this).apply { max = 300; progress = (prefs.getFloat("sy", 1f) * 100).toInt().coerceIn(25, 300) }
+        fun updateLabels() {
+            xLabel.text = "Sensibilidade X: %.2f".format(xSeek.progress.coerceAtLeast(25) / 100f)
+            yLabel.text = "Sensibilidade Y: %.2f".format(ySeek.progress.coerceAtLeast(25) / 100f)
+        }
+        updateLabels()
+        xSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seek: SeekBar?, value: Int, fromUser: Boolean) { val v = value.coerceAtLeast(25) / 100f; prefs.edit().putFloat("sx", v).apply(); xLabel.text = "Sensibilidade X: %.2f".format(v) }
+            override fun onStartTrackingTouch(seek: SeekBar?) {}
+            override fun onStopTrackingTouch(seek: SeekBar?) {}
+        })
+        ySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seek: SeekBar?, value: Int, fromUser: Boolean) { val v = value.coerceAtLeast(25) / 100f; prefs.edit().putFloat("sy", v).apply(); yLabel.text = "Sensibilidade Y: %.2f".format(v) }
+            override fun onStartTrackingTouch(seek: SeekBar?) {}
+            override fun onStopTrackingTouch(seek: SeekBar?) {}
+        })
+        panel.addView(xLabel); panel.addView(xSeek); panel.addView(yLabel); panel.addView(ySeek)
+        panel.addView(Button(this).apply { text = if (prefs.getBoolean("ix", false)) "Inverter X: ligado" else "Inverter X: desligado"; setOnClickListener { invert("ix"); text = if (prefs.getBoolean("ix", false)) "Inverter X: ligado" else "Inverter X: desligado" } })
+        panel.addView(Button(this).apply { text = if (prefs.getBoolean("iy", false)) "Inverter Y: ligado" else "Inverter Y: desligado"; setOnClickListener { invert("iy"); text = if (prefs.getBoolean("iy", false)) "Inverter Y: ligado" else "Inverter Y: desligado" } })
+        val dialog = AlertDialog.Builder(this).setTitle("Configurações da Visão XY").setView(panel).setPositiveButton("Fechar", null).create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        dialog.show()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    }
+
     private fun sens(k: String) {
         val v = prefs.getFloat(k, 1f).let { if (it >= 3f) 0.25f else it + 0.25f }
         prefs.edit().putFloat(k, v).apply()
@@ -303,7 +369,7 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     }
 
     private fun turn(dx: Int, dy: Int) {
-        if (!playing) return
+        if (!playing || cameraSuspended) return
         val b = buttons.firstOrNull { it.type == "CAMERA" } ?: return
         val (cx, cy) = center(b)
         var f = look
