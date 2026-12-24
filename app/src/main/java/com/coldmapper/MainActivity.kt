@@ -204,7 +204,7 @@ class MainActivity : Activity() {
                 prefs.edit().putBoolean("cursor_visible", true).apply()
                 runCatching {
                     stopService(Intent(this, FloatingMenuService::class.java))
-                    startService(Intent(this, FloatingMenuService::class.java))
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, FloatingMenuService::class.java)) else startService(Intent(this, FloatingMenuService::class.java))
                 }.onFailure {
                     mapStatusMessage("Não foi possível iniciar a bolinha. Abra o app novamente e tente.")
                 }
@@ -333,7 +333,7 @@ class MainActivity : Activity() {
                 .putBoolean("cursor_visible", cursorVisible.isChecked).apply()
             if (Settings.canDrawOverlays(this)) {
                 stopService(Intent(this, FloatingMenuService::class.java))
-                startService(Intent(this, FloatingMenuService::class.java))
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, FloatingMenuService::class.java)) else startService(Intent(this, FloatingMenuService::class.java))
             }
         })
         root.addView(label("Combinação para executar macro"))
