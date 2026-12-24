@@ -17,8 +17,15 @@ class KeyMapperAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var activeProfile: GameProfile? = null
     private var currentPackage = ""
-    private val pressed = linkedMapOf<Int, Pair<Float, Float>>()
-    private var holdGeneration = 0
+    private data class HeldTouch(
+        val keyCode: Int,
+        val x: Float,
+        val y: Float,
+        var stroke: GestureDescription.StrokeDescription? = null,
+        var down: Boolean = true
+    )
+    private val heldTouches = linkedMapOf<Int, HeldTouch>()
+    private var holdFrameInFlight = false
     private var macroGeneration = 0
     private var macroRunning = false
 
@@ -32,7 +39,8 @@ class KeyMapperAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        releaseHeldTouches()
+        heldTouches.clear()
+        holdFrameInFlight = false
         cancelMacro()
     }
 
@@ -58,67 +66,70 @@ class KeyMapperAccessibilityService : AccessibilityService() {
             return profile.macroSteps.isNotEmpty()
         }
 
-        // WASD: mantém as posições pressionadas enquanto as teclas estiverem abaixadas.
-        if (key == KeyEvent.KEYCODE_W || key == KeyEvent.KEYCODE_A ||
-            key == KeyEvent.KEYCODE_S || key == KeyEvent.KEYCODE_D) {
-            when (event.action) {
-                KeyEvent.ACTION_DOWN -> {
-                    if (!macroRunning && !pressed.containsKey(key)) {
-                        pressed[key] = point
-                        dispatchHeldTouches()
-                    }
+        // Qualquer tecla mapeada vira um dedo pressionado. ACTION_UP encerra
+        // o traço; o serviço continua o gesto em segmentos curtos de 250 ms.
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0 && !macroRunning && !heldTouches.containsKey(key)) {
+                    heldTouches[key] = HeldTouch(key, point.first, point.second)
+                    dispatchHeldTouches()
                 }
-                KeyEvent.ACTION_UP -> {
-                    if (pressed.remove(key) != null) dispatchHeldTouches()
-                }
+                return true
             }
-            return true
+            KeyEvent.ACTION_UP -> {
+                heldTouches[key]?.down = false
+                dispatchHeldTouches()
+                return true
+            }
         }
-
-        // Teclas customizadas: DOWN gera toque; UP encerra o estado lógico.
-        // dispatchGesture só oferece gestos de duração finita, não um ACTION_UP
-        // arbitrário sob controle do app. O toque rápido é o modo confiável.
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            dispatchTap(point.first, point.second)
-            return true
-        }
-        return event.action == KeyEvent.ACTION_UP
+        return true
     }
 
     private fun dispatchHeldTouches() {
-        val generation = ++holdGeneration
-        if (pressed.isEmpty() || macroRunning) return
-
-        val dm = resources.displayMetrics
+        if (holdFrameInFlight || heldTouches.isEmpty() || macroRunning) return
+        val frame = heldTouches.values.toList()
         val builder = GestureDescription.Builder()
-        pressed.values.forEach { point ->
-            val path = Path().apply {
-                moveTo(dm.widthPixels * point.first.coerceIn(0f, 1f),
-                    dm.heightPixels * point.second.coerceIn(0f, 1f))
-            }
-            builder.addStroke(GestureDescription.StrokeDescription(path, 0, 8_000L))
+        val nextStrokes = mutableListOf<Pair<HeldTouch, GestureDescription.StrokeDescription>>()
+        frame.forEach { touch ->
+            val px = resources.displayMetrics.widthPixels * touch.x.coerceIn(0f, 1f)
+            val py = resources.displayMetrics.heightPixels * touch.y.coerceIn(0f, 1f)
+            val path = Path().apply { moveTo(px, py) }
+            val duration = if (touch.down) 250L else 1L
+            val next = touch.stroke?.continueStroke(path, 0L, duration, touch.down)
+                ?: GestureDescription.StrokeDescription(path, 0L, duration, touch.down)
+            builder.addStroke(next)
+            nextStrokes += touch to next
         }
+        holdFrameInFlight = true
         runCatching {
-            dispatchGesture(builder.build(), object : GestureResultCallback() {
+            val accepted = dispatchGesture(builder.build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    if (generation == holdGeneration && pressed.isNotEmpty() && !macroRunning) {
-                        dispatchHeldTouches()
-                    }
+                    nextStrokes.forEach { (touch, stroke) -> touch.stroke = stroke }
+                    heldTouches.entries.removeAll { !it.value.down }
+                    holdFrameInFlight = false
+                    if (heldTouches.isNotEmpty()) dispatchHeldTouches()
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    holdFrameInFlight = false
+                    heldTouches.values.forEach { it.stroke = null }
+                    heldTouches.entries.removeAll { !it.value.down }
+                    if (heldTouches.isNotEmpty()) dispatchHeldTouches()
                 }
             }, handler)
+            if (!accepted) {
+                holdFrameInFlight = false
+                heldTouches.values.forEach { it.stroke = null }
+            }
+        }.onFailure {
+            holdFrameInFlight = false
+            heldTouches.values.forEach { touch -> touch.stroke = null }
         }
     }
 
     private fun releaseHeldTouches() {
-        pressed.clear()
-        holdGeneration++
-        // Um novo gesto cancela o gesto anterior mantido pelo AccessibilityService.
-        val dm = resources.displayMetrics
-        val path = Path().apply { moveTo(dm.widthPixels * .02f, dm.heightPixels * .02f) }
-        runCatching {
-            dispatchGesture(GestureDescription.Builder()
-                .addStroke(GestureDescription.StrokeDescription(path, 0, 1L)).build(), null, handler)
-        }
+        heldTouches.values.forEach { it.down = false }
+        dispatchHeldTouches()
     }
 
     private fun dispatchTap(x: Float, y: Float, onDone: (() -> Unit)? = null) {
@@ -143,7 +154,8 @@ class KeyMapperAccessibilityService : AccessibilityService() {
 
     private fun playMacro(steps: List<MacroStep>) {
         if (steps.isEmpty()) return
-        releaseHeldTouches()
+        heldTouches.clear()
+        holdFrameInFlight = false
         cancelMacro()
         macroRunning = true
         playMacroStep(steps, 0, macroGeneration)
