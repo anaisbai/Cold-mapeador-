@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class MacroStep(val x: Float, val y: Float, val delayMs: Long = 120L)
+data class HudControl(val id: String, val label: String, val x: Float, val y: Float)
 data class GameProfile(
     val name: String,
     val packageName: String,
@@ -18,9 +19,11 @@ data class GameProfile(
     val comboCtrl: Boolean = false,
     val comboAlt: Boolean = false,
     val comboShift: Boolean = false,
-    val mouseGain: Int = 100
+    val mouseGain: Int = 100,
+    val hudControls: List<HudControl> = defaultHud()
 ) {
     companion object {
+        fun defaultHud(): List<HudControl> = listOf(HudControl("fire", "TIRO", .88f, .78f), HudControl("jump", "PULO", .78f, .88f), HudControl("scope", "MIRA", .90f, .58f))
         fun defaultKeys(): Map<Int, Pair<Float, Float>> = mapOf<Int, Pair<Float, Float>>(
             android.view.KeyEvent.KEYCODE_W to (.50f to .78f),
             android.view.KeyEvent.KEYCODE_A to (.42f to .84f),
@@ -76,6 +79,9 @@ object ProfileStore {
         val steps = JSONArray()
         p.macroSteps.forEach { steps.put(JSONObject().put("x", it.x).put("y", it.y).put("delay", it.delayMs)) }
         put("steps", steps)
+        val hud = JSONArray()
+        p.hudControls.forEach { hud.put(JSONObject().put("id", it.id).put("label", it.label).put("x", it.x).put("y", it.y)) }
+        put("hudControls", hud)
     }
 
     private fun decode(o: JSONObject): GameProfile {
@@ -91,6 +97,11 @@ object ProfileStore {
             val s = a.optJSONObject(i) ?: return@mapNotNull null
             MacroStep(s.optDouble("x", .5).toFloat(), s.optDouble("y", .5).toFloat(), s.optLong("delay", 120L))
         }
+        val hudArray = o.optJSONArray("hudControls") ?: JSONArray()
+        val hud = (0 until hudArray.length()).mapNotNull { i ->
+            val h = hudArray.optJSONObject(i) ?: return@mapNotNull null
+            HudControl(h.optString("id", "control$i"), h.optString("label", "BOTÃO"), h.optDouble("x", .5).toFloat().coerceIn(0f, 1f), h.optDouble("y", .5).toFloat().coerceIn(0f, 1f))
+        }
         return GameProfile(
             name = o.optString("name", "Jogo"), packageName = o.optString("package", ""),
             sensitivity = o.optInt("sensitivity", 50), mouseGain = o.optInt("mouseGain", 100), invertX = o.optBoolean("invertX"),
@@ -98,7 +109,8 @@ object ProfileStore {
             keyPoints = if (k.isEmpty()) GameProfile.defaultKeys() else k,
             macroTrigger = o.optInt("macroTrigger", android.view.KeyEvent.KEYCODE_F8),
             macroSteps = steps, comboCtrl = o.optBoolean("comboCtrl"),
-            comboAlt = o.optBoolean("comboAlt"), comboShift = o.optBoolean("comboShift")
+            comboAlt = o.optBoolean("comboAlt"), comboShift = o.optBoolean("comboShift"),
+            hudControls = if (hud.isEmpty()) GameProfile.defaultHud() else hud
         )
     }
 }
