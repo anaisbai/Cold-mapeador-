@@ -1,6 +1,6 @@
 package com.coldmapper
 
-import android.app.Service
+import android.app.Service\nimport android.app.Notification\nimport android.app.NotificationChannel\nimport android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -105,7 +105,7 @@ class FloatingMenuService : Service() {
         runCatching { windowManager?.addView(container, params) }.onFailure { stopSelf() }
     }
 
-    private fun overlayType() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+    private fun startAsForegroundService() {\n        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager\n        if (Build.VERSION.SDK_INT >= 26) {\n            manager.createNotificationChannel(NotificationChannel("cold_mapper_running", "Cold Mapper", NotificationManager.IMPORTANCE_LOW))\n        }\n        val notification = if (Build.VERSION.SDK_INT >= 26) {\n            Notification.Builder(this, "cold_mapper_running")\n                .setSmallIcon(android.R.drawable.ic_media_play)\n                .setContentTitle("Cold Mapper ativo")\n                .setContentText("A bolinha flutuante está disponível.")\n                .setOngoing(true).build()\n        } else {\n            @Suppress("DEPRECATION")\n            Notification.Builder(this).setSmallIcon(android.R.drawable.ic_media_play)\n                .setContentTitle("Cold Mapper ativo").setContentText("A bolinha flutuante está disponível.")\n                .setOngoing(true).build()\n        }\n        startForeground(4102, notification)\n    }\n\n    private fun overlayType() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
 
     private fun openHudOverlay() {
         panel?.visibility = View.GONE
