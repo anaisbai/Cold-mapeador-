@@ -11,6 +11,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -119,6 +120,7 @@ class MainActivity : Activity() {
         })
         root.addView(label("Conecte teclado/mouse por OTG ou pareie por Bluetooth nas configurações do Android."))
         root.addView(label("Limites do Android: sensibilidade/inversão são salvas no perfil, mas não alteram o DPI físico nem interceptam o movimento relativo do mouse em qualquer jogo. Macros enviam toques por Acessibilidade; teste apenas em jogos que permitam automação.", 13f))
-        setContentView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 }
