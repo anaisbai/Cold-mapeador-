@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Cold Mapeador</string>
+    <string name="accessibility_description">Permite mapear teclas físicas para toques configurados pelo usuário.</string>
+</resources>
