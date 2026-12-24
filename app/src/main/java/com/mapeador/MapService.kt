@@ -1,0 +1,386 @@
+package com.mapeador
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import rikka.shizuku.Shizuku
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.hardware.input.InputManager
+import android.view.*
+import android.view.accessibility.AccessibilityEvent
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MapService : AccessibilityService(), InputManager.InputDeviceListener {
+    private class Btn(var type: String, var key: Int, var x: Int, var y: Int, var size: Int, var alpha: Float) {
+        lateinit var view: TextView
+        lateinit var lp: WindowManager.LayoutParams
+    }
+
+    private val wm by lazy { getSystemService(WindowManager::class.java) }
+    private val input by lazy { getSystemService(InputManager::class.java) }
+    private val injector = Injector()
+    private val handler = Handler(Looper.getMainLooper())
+    private var look: Injector.Finger? = null
+    private val stopLook = Runnable { look?.released = true; look = null; injector.pump() }
+
+    private val mouse = object : IMouse.Stub() {
+        override fun move(dx: Int, dy: Int) { handler.post { turn(dx, dy) } }
+        override fun button(code: Int, down: Boolean) { handler.post { click(code, down) } }
+    }
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val s = IShell.Stub.asInterface(binder)
+            injector.shell = s
+            s.listen(mouse)
+            s.setGrab(playing)
+            Toast.makeText(this@MapService, "Shizuku conectado", Toast.LENGTH_SHORT).show()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { injector.shell = null }
+    }
+    private val args by lazy {
+        Shizuku.UserServiceArgs(ComponentName(packageName, ShellService::class.java.name))
+            .daemon(false).processNameSuffix("shell").version(2)
+    }
+    private val ready = Shizuku.OnBinderReceivedListener {
+        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) Shizuku.bindUserService(args, connection)
+    }
+    private val buttons = mutableListOf<Btn>()
+    private val fingers = mutableMapOf<Btn, Injector.Finger>()
+    private val wasd = mutableSetOf<Int>()
+    private var selected: Btn? = null
+    private var editing = false
+    private var playing = false
+    private lateinit var menu: LinearLayout
+    private var profile = 1
+    private var game = ""
+    private val prefs by lazy { getSharedPreferences("layout", MODE_PRIVATE) }
+
+    override fun onServiceConnected() {
+        profile = prefs.getInt("perfil", 1)
+        load()
+        buildBubble()
+        Shizuku.addBinderReceivedListenerSticky(ready)
+        input.registerInputDeviceListener(this, null)
+    }
+
+    private fun params(w: Int, h: Int, px: Int, py: Int) = WindowManager.LayoutParams(
+        w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        x = px
+        y = py
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+
+    private fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun draggable(v: View, lp: WindowManager.LayoutParams, onTap: () -> Unit, onMove: () -> Unit) {
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > 15) moved = true
+                    if (moved) {
+                        lp.x = ox + (e.rawX - sx).toInt()
+                        lp.y = oy + (e.rawY - sy).toInt()
+                        wm.updateViewLayout(v, lp)
+                        onMove()
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (moved) save() else onTap()
+            }
+            true
+        }
+    }
+
+    private fun buildBubble() {
+        val bubble = TextView(this).apply {
+            text = "M"; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = circle(Color.rgb(30, 100, 220)); alpha = 0.6f
+        }
+        var bubbleSize = prefs.getInt("bolaT", 100)
+        val lp = params(bubbleSize, bubbleSize, prefs.getInt("bolaX", 0), prefs.getInt("bolaY", 200))
+        bubble.alpha = prefs.getFloat("bolaA", 0.6f)
+        menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.argb(220, 20, 20, 20))
+        }
+        fun item(label: String, action: () -> Unit) = menu.addView(Button(this).apply {
+            text = label; textSize = 11f; minHeight = 0; minimumHeight = 0
+            setOnClickListener { action() }
+        }, LinearLayout.LayoutParams(300, 60))
+        item("+ Toque") { add("TOQUE") }
+        item("+ Segurar") { add("SEGURAR") }
+        item("+ WASD") { add("WASD") }
+        item("+ Câmera") { add("CAMERA") }
+        item("+ Atirar") { add("ATIRAR") }
+        item("+ Mirar") { add("MIRAR") }
+        item("Sens X") { sens("sx") }
+        item("Sens Y") { sens("sy") }
+        item("Inverter X") { invert("ix") }
+        item("Inverter Y") { invert("iy") }
+        item("Maior") { change { it.size += 20 } }
+        item("Menor") { change { it.size = maxOf(60, it.size - 20) } }
+        item("Opacidade") { change { it.alpha = if (it.alpha <= 0.3f) 0.9f else it.alpha - 0.2f } }
+        item("Apagar") { selected?.let { wm.removeView(it.view); buttons.remove(it); selected = null; save() } }
+        item("Copiar") {
+            selected?.let {
+                val c = Btn(it.type, 0, it.x + 60, it.y + 60, it.size, it.alpha)
+                buttons.add(c); show(c); select(c); save()
+            }
+        }
+        item("Trocar perfil") {
+            switchProfile(profile % 3 + 1)
+            if (game.isNotEmpty()) prefs.edit().putInt("jogo:$game", profile).apply()
+            Toast.makeText(this, "Perfil $profile", Toast.LENGTH_SHORT).show()
+        }
+        item("Bolinha: tamanho") {
+            bubbleSize = if (bubbleSize >= 140) 60 else bubbleSize + 20
+            lp.width = bubbleSize; lp.height = bubbleSize
+            wm.updateViewLayout(bubble, lp)
+            prefs.edit().putInt("bolaT", bubbleSize).apply()
+        }
+        item("Bolinha: opacidade") {
+            bubble.alpha = if (bubble.alpha <= 0.3f) 1f else bubble.alpha - 0.2f
+            prefs.edit().putFloat("bolaA", bubble.alpha).apply()
+        }
+        item("JOGAR") { setMode(edit = false, play = true) }
+        val menuLp = params(300, WindowManager.LayoutParams.WRAP_CONTENT, 120, 0)
+        menu.visibility = View.GONE
+        wm.addView(ScrollView(this).apply { addView(menu) }, menuLp)
+        draggable(bubble, lp, { setMode(edit = !editing, play = false) }) {
+            prefs.edit().putInt("bolaX", lp.x).putInt("bolaY", lp.y).apply()
+        }
+        wm.addView(bubble, lp)
+    }
+
+    private fun setMode(edit: Boolean, play: Boolean) {
+        editing = edit
+        playing = play
+        wasd.clear()
+        fingers.clear()
+        look = null
+        injector.releaseAll()
+        runCatching { injector.shell?.setGrab(play) }
+        if (play && injector.shell == null) Toast.makeText(this, "Abra o Shizuku e autorize o Mapeador", Toast.LENGTH_LONG).show()
+        menu.visibility = if (edit) View.VISIBLE else View.GONE
+        for (b in buttons) {
+            // Jogando, o overlay não pode "comer" o toque injetado.
+            val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            b.lp.flags = if (edit) b.lp.flags and f.inv() else b.lp.flags or f
+            b.view.visibility = if (edit || play) View.VISIBLE else View.GONE
+            wm.updateViewLayout(b.view, b.lp)
+        }
+        save()
+    }
+
+    private fun add(type: String) {
+        val b = Btn(type, 0, 500, 300, if (type == "WASD") 260 else 110, 0.7f)
+        buttons.add(b)
+        show(b)
+        select(b)
+        save()
+    }
+
+    private fun show(b: Btn) {
+        b.view = TextView(this).apply { gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 11f }
+        b.lp = params(b.size, b.size, b.x, b.y)
+        if (!editing) b.lp.flags = b.lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        if (!editing && !playing) b.view.visibility = View.GONE
+        draggable(b.view, b.lp, { select(b) }, { b.x = b.lp.x; b.y = b.lp.y })
+        paint(b)
+        wm.addView(b.view, b.lp)
+    }
+
+    private fun paint(b: Btn) {
+        val name = when {
+            b.type in listOf("WASD", "CAMERA", "ATIRAR", "MIRAR") -> b.type
+            b.key == 0 -> "?"
+            else -> KeyEvent.keyCodeToString(b.key).removePrefix("KEYCODE_")
+        }
+        b.view.text = if (b.type == "SEGURAR") "$name\nsegura" else name
+        b.view.background = circle(if (b == selected) Color.rgb(230, 130, 0) else Color.DKGRAY)
+        b.view.alpha = b.alpha
+    }
+
+    private fun select(b: Btn) {
+        selected = b
+        buttons.filter { it === b || it.isReady() }.forEach { paint(it) }
+    }
+
+    private fun Btn.isReady() = runCatching { view }.isSuccess
+
+    private fun change(block: (Btn) -> Unit) {
+        val b = selected ?: return
+        block(b)
+        b.lp.width = b.size
+        b.lp.height = b.size
+        paint(b)
+        wm.updateViewLayout(b.view, b.lp)
+        save()
+    }
+
+    override fun onKeyEvent(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        val down = e.action == KeyEvent.ACTION_DOWN
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_VOLUME_UP ||
+            code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_POWER) return false
+        if (editing) {
+            val b = selected ?: return false
+            if (down && b.type in listOf("TOQUE", "SEGURAR") && code != KeyEvent.KEYCODE_CAPS_LOCK) { b.key = code; paint(b); save() }
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_CAPS_LOCK) {
+            if (down && e.repeatCount == 0) setMode(edit = false, play = !playing)
+            return true
+        }
+        if (!playing) return false
+        val dirs = listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)
+        val stick = buttons.firstOrNull { it.type == "WASD" }
+        if (stick != null && code in dirs) {
+            if (down) wasd.add(code) else wasd.remove(code)
+            moveStick(stick)
+            return true
+        }
+        val hits = buttons.filter { it.key == code && it.type != "WASD" }
+        if (hits.isEmpty()) return false
+        if (e.repeatCount > 0) return true
+        for (b in hits) {
+            if (down) {
+                val (x, y) = center(b)
+                val f = injector.down(x, y) ?: continue
+                if (b.type == "TOQUE") f.released = true else fingers[b] = f
+            } else fingers.remove(b)?.released = true
+        }
+        injector.pump()
+        return true
+    }
+
+    private fun center(b: Btn): Pair<Float, Float> {
+        val p = IntArray(2)
+        b.view.getLocationOnScreen(p)
+        return Pair(p[0] + b.size / 2f, p[1] + b.size / 2f)
+    }
+
+    private fun moveStick(b: Btn) {
+        if (wasd.isEmpty()) {
+            fingers.remove(b)?.released = true
+        } else {
+            val (cx, cy) = center(b)
+            fun axis(pos: Int, neg: Int) = (if (pos in wasd) 1f else 0f) - (if (neg in wasd) 1f else 0f)
+            val dx = axis(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_A)
+            val dy = axis(KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_W)
+            val len = maxOf(1f, Math.hypot(dx.toDouble(), dy.toDouble()).toFloat())
+            val f = fingers[b] ?: injector.down(cx, cy)?.also { fingers[b] = it } ?: return
+            f.toX = maxOf(0f, cx + dx / len * b.size / 2)
+            f.toY = maxOf(0f, cy + dy / len * b.size / 2)
+        }
+        injector.pump()
+    }
+
+    private fun sens(k: String) {
+        val v = prefs.getFloat(k, 1f).let { if (it >= 3f) 0.25f else it + 0.25f }
+        prefs.edit().putFloat(k, v).apply()
+        Toast.makeText(this, "Sensibilidade: $v", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun invert(k: String) {
+        val v = !prefs.getBoolean(k, false)
+        prefs.edit().putBoolean(k, v).apply()
+        Toast.makeText(this, if (v) "Invertido" else "Normal", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun turn(dx: Int, dy: Int) {
+        if (!playing) return
+        val b = buttons.firstOrNull { it.type == "CAMERA" } ?: return
+        val (cx, cy) = center(b)
+        var f = look
+        if (f != null && Math.hypot((f.toX - cx).toDouble(), (f.toY - cy).toDouble()) > 250) {
+            f.released = true; f = null
+        }
+        if (f == null) { f = injector.down(cx, cy) ?: return; look = f; injector.pump() }
+        val sx = prefs.getFloat("sx", 1f) * if (prefs.getBoolean("ix", false)) -1 else 1
+        val sy = prefs.getFloat("sy", 1f) * if (prefs.getBoolean("iy", false)) -1 else 1
+        f.toX = maxOf(0f, f.toX + dx * sx)
+        f.toY = maxOf(0f, f.toY + dy * sy)
+        injector.pump()
+        handler.removeCallbacks(stopLook)
+        handler.postDelayed(stopLook, 120)
+    }
+
+    private fun click(code: Int, down: Boolean) {
+        if (!playing) return
+        val type = if (code == 272) "ATIRAR" else "MIRAR"
+        val b = buttons.firstOrNull { it.type == type } ?: return
+        if (down) {
+            val (x, y) = center(b)
+            val f = injector.down(x, y) ?: return
+            if (type == "MIRAR") f.released = true else fingers[b] = f
+        } else fingers.remove(b)?.released = true
+        injector.pump()
+    }
+
+    override fun onDestroy() {
+        runCatching { injector.shell?.setGrab(false) }
+        Shizuku.removeBinderReceivedListener(ready)
+        runCatching { Shizuku.unbindUserService(args, connection, true) }
+        super.onDestroy()
+    }
+
+    private fun save() {
+        val a = JSONArray()
+        buttons.forEach {
+            a.put(JSONObject().put("t", it.type).put("k", it.key).put("x", it.x).put("y", it.y)
+                .put("s", it.size).put("a", it.alpha.toDouble()))
+        }
+        prefs.edit().putString("b$profile", a.toString()).apply()
+    }
+
+    private fun load() {
+        val a = JSONArray(prefs.getString("b$profile", "[]"))
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val b = Btn(o.getString("t"), o.getInt("k"), o.getInt("x"), o.getInt("y"), o.getInt("s"), o.getDouble("a").toFloat())
+            buttons.add(b)
+            show(b)
+        }
+    }
+
+    override fun onInputDeviceAdded(id: Int) {
+        val d = input.getInputDevice(id) ?: return
+        if (!d.isVirtual) Toast.makeText(this, "Conectado: ${d.name}", Toast.LENGTH_SHORT).show()
+    }
+    override fun onInputDeviceRemoved(id: Int) {}
+    override fun onInputDeviceChanged(id: Int) {}
+    private fun switchProfile(n: Int) {
+        save()
+        wasd.clear(); fingers.clear(); look = null; injector.releaseAll()
+        buttons.forEach { wm.removeView(it.view) }
+        buttons.clear(); selected = null
+        profile = n
+        prefs.edit().putInt("perfil", n).apply()
+        load()
+    }
+
+    // Ao abrir um jogo, carrega o último perfil escolhido nele.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString() ?: return
+        if (pkg == packageName || pkg == "com.android.systemui") return
+        game = pkg
+        val n = prefs.getInt("jogo:$pkg", 0)
+        if (n != 0 && n != profile) switchProfile(n)
+    }
+    override fun onInterrupt() {}
+}
