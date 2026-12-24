@@ -24,9 +24,16 @@ class FloatingMenuService : Service() {
         super.onCreate()
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val uiPrefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
+        if (!uiPrefs.getBoolean("cursor_visible", true)) { stopSelf(); return }
+        val cursorSize = uiPrefs.getInt("cursor_size", 56).coerceIn(32, 112)
+        val cursorOpacity = uiPrefs.getInt("cursor_opacity", 85).coerceIn(0, 100) / 100f
         bubble = TextView(this).apply {
             text = "CM"
             textSize = 14f
+            alpha = cursorOpacity
+            minWidth = cursorSize
+            minHeight = cursorSize
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundColor(0xDD202020.toInt())
             gravity = Gravity.CENTER
