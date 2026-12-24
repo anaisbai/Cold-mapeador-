@@ -49,6 +49,19 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         if (profile.packageName.isBlank()) return false
 
         val key = event.keyCode
+        val cursorToggle = profile.hudControls.firstOrNull {
+            it.label == "SUSPENDER" && ((key != KeyEvent.KEYCODE_UNKNOWN && it.keyCode == key) ||
+                (event.scanCode != 0 && it.scanCode == event.scanCode))
+        }
+        if (cursorToggle != null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val prefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
+                val captured = !prefs.getBoolean("cursor_captured", false)
+                prefs.edit().putBoolean("cursor_captured", captured).apply()
+                android.widget.Toast.makeText(this, if (captured) "Modo de jogo ativado." else "Cursor liberado.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return true
+        }
         if (getSharedPreferences("cold_mapper_ui", MODE_PRIVATE).getBoolean("mapping_suspended", false)) {
             return false
         }
