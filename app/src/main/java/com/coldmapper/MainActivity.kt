@@ -32,6 +32,14 @@ class MainActivity : Activity() {
     private var mouseSensitivityValue = 100
     private var mouseCurveValue = "Suave"
     private var mouseMotionLabel: TextView? = null
+    private lateinit var curveInput: EditText
+    private lateinit var triggerInput: EditText
+    private lateinit var visualEditor: MappingEditorView
+    private lateinit var xBox: CheckBox
+    private lateinit var yBox: CheckBox
+    private lateinit var ctrlBox: CheckBox
+    private lateinit var altBox: CheckBox
+    private lateinit var shiftBox: CheckBox
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_MOUSE) && (event.action == MotionEvent.ACTION_HOVER_MOVE || event.action == MotionEvent.ACTION_MOVE)) {
@@ -42,6 +50,30 @@ class MainActivity : Activity() {
         }
         return super.dispatchGenericMotionEvent(event)
     }
+    private fun applyProfileToEditor(p: GameProfile) {
+        profileName.setText(p.name)
+        packageInput.setText(p.packageName)
+        sensitivity = p.sensitivity.coerceIn(0, 100)
+        invertX = p.invertX
+        invertY = p.invertY
+        sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
+        xBox.isChecked = invertX
+        yBox.isChecked = invertY
+        curveInput.setText(p.curve)
+        mouseCurveValue = p.curve
+        customMappings.clear()
+        customMappings.putAll(p.keyPoints)
+        visualEditor.setMappings(customMappings)
+        triggerInput.setText(p.macroTrigger.toString())
+        comboCtrl = p.comboCtrl
+        comboAlt = p.comboAlt
+        comboShift = p.comboShift
+        ctrlBox.isChecked = comboCtrl
+        altBox.isChecked = comboAlt
+        shiftBox.isChecked = comboShift
+        macroRecorder.replace(p.macroSteps)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
@@ -76,9 +108,7 @@ class MainActivity : Activity() {
         root.addView(button("Carregar perfil pelo pacote") {
             val p = ProfileStore.all(this).firstOrNull { it.packageName == packageInput.text.toString().trim() }
             if (p != null) {
-                profileName.setText(p.name); sensitivity = p.sensitivity
-                invertX = p.invertX; invertY = p.invertY
-                sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
+                applyProfileToEditor(p)
             }
         })
         root.addView(label("Sensibilidade configurada no perfil"))
@@ -94,11 +124,11 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         })
-        val xBox = CheckBox(this).apply { text = "Inverter eixo X"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertX = checked } }
-        val yBox = CheckBox(this).apply { text = "Inverter eixo Y"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertY = checked } }
+        xBox = CheckBox(this).apply { text = "Inverter eixo X"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertX = checked } }
+        yBox = CheckBox(this).apply { text = "Inverter eixo Y"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertY = checked } }
         root.addView(xBox); root.addView(yBox)
         root.addView(label("Curva de resposta (configuração salva no perfil)"))
-        val curveInput = edit("Suave, Linear ou Precisa", "Suave")
+        curveInput = edit("Suave, Linear ou Precisa", "Suave")
         root.addView(curveInput)
         curveInput.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) mouseCurveValue = curveInput.text.toString().ifBlank { "Suave" }
@@ -125,7 +155,7 @@ class MainActivity : Activity() {
             setTextColor(-1)
         }
         root.addView(recordMacroFromEditor)
-        val visualEditor = MappingEditorView(this, customMappings, { changed ->
+        visualEditor = MappingEditorView(this, customMappings, { changed ->
             customMappings.clear()
             customMappings.putAll(changed)
             mapStatus.text = "Mapeamentos: " + customMappings.size
@@ -183,10 +213,10 @@ class MainActivity : Activity() {
             }
         })
         root.addView(label("Combinação para executar macro"))
-        val triggerInput = edit("Código da tecla de ativação (F8 =  B0)", android.view.KeyEvent.KEYCODE_F8.toString())
-        val ctrlBox = CheckBox(this).apply { text = "Exigir Ctrl"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboCtrl = v } }
-        val altBox = CheckBox(this).apply { text = "Exigir Alt"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboAlt = v } }
-        val shiftBox = CheckBox(this).apply { text = "Exigir Shift"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboShift = v } }
+        triggerInput = edit("Código da tecla de ativação (F8 =  B0)", android.view.KeyEvent.KEYCODE_F8.toString())
+        ctrlBox = CheckBox(this).apply { text = "Exigir Ctrl"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboCtrl = v } }
+        altBox = CheckBox(this).apply { text = "Exigir Alt"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboAlt = v } }
+        shiftBox = CheckBox(this).apply { text = "Exigir Shift"; setTextColor(-1); setOnCheckedChangeListener { _, v -> comboShift = v } }
         root.addView(triggerInput); root.addView(ctrlBox); root.addView(altBox); root.addView(shiftBox)
         root.addView(label("Macro: adicione toques por posição percentual da tela"))
         val macroX = edit("X de 0 a 100", "50")
@@ -221,7 +251,7 @@ class MainActivity : Activity() {
             root.addView(button("Ativar: ${p.name}") {
                 ProfileStore.setActive(this, p.packageName)
                 profileName.setText(p.name); packageInput.setText(p.packageName)
-                sensitivity = p.sensitivity; sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
+                applyProfileToEditor(p)
             })
         }
         root.addView(button("Abrir jogo do perfil") {
