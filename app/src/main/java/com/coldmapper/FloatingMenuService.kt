@@ -184,14 +184,14 @@ class FloatingMenuService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val top = 58f
-            val usableH = (height - top).coerceAtLeast(1f)
+            val usableH = (height.toFloat() - top).coerceAtLeast(1f)
             paint.style = Paint.Style.FILL
             paint.color = 0x33000000
             canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), paint)
             controls.forEachIndexed { index, item ->
-                val x = item.x * width
+                val x = item.x * width.toFloat()
                 val y = top + item.y * usableH
-                val radius = if (item.label == "ANALÓGICO") min(width, usableH) * .075f else min(width, usableH) * .045f
+                val radius = if (item.label == "ANALÓGICO") min(width.toFloat(), usableH) * .075f else min(width, usableH) * .045f
                 paint.color = if (index == selected) 0xDD00D6A5.toInt() else 0xCC087F6B.toInt()
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(x, y, radius, paint)
@@ -236,7 +236,7 @@ class FloatingMenuService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     if (selected >= 0) {
                         controls[selected] = controls[selected].copy(
-                            x = (event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                            x = (event.x / width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f),
                             y = ((event.y - top) / usableH).coerceIn(0f, 1f)
                         )
                         dragging = true
