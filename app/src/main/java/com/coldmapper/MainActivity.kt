@@ -21,6 +21,8 @@ class MainActivity : Activity() {
     private lateinit var profileName: EditText
     private lateinit var packageInput: EditText
     private lateinit var sensitivityLabel: TextView
+    private lateinit var profileSensitivitySeekBar: SeekBar
+    private lateinit var mouseSensitivitySeekBar: SeekBar
     private var sensitivity = 50
     private var invertX = false
     private var invertY = false
@@ -80,6 +82,9 @@ class MainActivity : Activity() {
         invertX = p.invertX
         invertY = p.invertY
         sensitivityLabel.text = "Sensibilidade: $sensitivity / 100"
+        profileSensitivitySeekBar.progress = sensitivity
+        mouseSensitivityValue = p.mouseGain.coerceIn(0, 200)
+        mouseSensitivitySeekBar.progress = mouseSensitivityValue
         xBox.isChecked = invertX
         yBox.isChecked = invertY
         curveInput.setText(p.curve)
@@ -137,7 +142,7 @@ class MainActivity : Activity() {
         root.addView(label("Sensibilidade configurada no perfil"))
         sensitivityLabel = label("Sensibilidade: $sensitivity / 100")
         root.addView(sensitivityLabel)
-        root.addView(SeekBar(this).apply {
+        profileSensitivitySeekBar = SeekBar(this).apply {
             max = 100; progress = sensitivity
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -146,7 +151,8 @@ class MainActivity : Activity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
-        })
+        }
+        root.addView(profileSensitivitySeekBar)
         xBox = CheckBox(this).apply { text = "Inverter eixo X"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertX = checked } }
         yBox = CheckBox(this).apply { text = "Inverter eixo Y"; setTextColor(-1); setOnCheckedChangeListener { _, checked -> invertY = checked } }
         root.addView(xBox); root.addView(yBox)
@@ -193,8 +199,8 @@ class MainActivity : Activity() {
         ))
         root.addView(label("Mouse e câmera"))
         root.addView(label("O Android não entrega movimento relativo do mouse ao serviço de acessibilidade em todos os jogos. Sensibilidade, curva e inversão ficam configuradas no perfil, mas o controle de câmera exige suporte do sistema/jogo.", 13f))
-        val mouseSensitivity = SeekBar(this).apply {
-            max = 200; progress = 100
+        mouseSensitivitySeekBar = SeekBar(this).apply {
+            max = 200; progress = mouseSensitivityValue
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { mouseSensitivityValue = progress }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -202,7 +208,7 @@ class MainActivity : Activity() {
             })
         }
         root.addView(label("Multiplicador de movimento do mouse (pré-configuração)"))
-        root.addView(mouseSensitivity)
+        root.addView(mouseSensitivitySeekBar)
         mouseMotionLabel = label("Movimento do mouse: aguardando dispositivo")
         root.addView(mouseMotionLabel)
         root.addView(label("Teste M1/M2: os botões são identificados nesta tela. O Android não permite encaminhá-los universalmente para jogos de terceiros."))
@@ -263,7 +269,8 @@ class MainActivity : Activity() {
                     profileName.text.toString().ifBlank { pkg }, pkg, sensitivity, invertX, invertY,
                     curveInput.text.toString().ifBlank { "Suave" }, customMappings.toMap(),
                     triggerInput.text.toString().toIntOrNull() ?: android.view.KeyEvent.KEYCODE_F8,
-                    macroRecorder.snapshot(), comboCtrl, comboAlt, comboShift
+                    macroRecorder.snapshot(), comboCtrl, comboAlt, comboShift,
+                    mouseGain = mouseSensitivityValue
                 )
                 ProfileStore.save(this, p)
                 macroCount.text = "Perfil salvo: ${p.name}"
