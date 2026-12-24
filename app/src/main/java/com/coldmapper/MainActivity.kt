@@ -104,10 +104,20 @@ class MainActivity : Activity() {
         })
         root.addView(mapStatus)
         root.addView(label("Editor visual: arraste os marcadores"))
-        val visualEditor = MappingEditorView(this, customMappings) { changed ->
+        val recordMacroFromEditor = CheckBox(this).apply {
+            text = "Registrar toques feitos no editor como passos da macro"
+            setTextColor(-1)
+        }
+        root.addView(recordMacroFromEditor)
+        val visualEditor = MappingEditorView(this, customMappings, { changed ->
             customMappings.clear()
             customMappings.putAll(changed)
             mapStatus.text = "Mapeamentos: " + customMappings.size
+        }) { x, y ->
+            if (recordMacroFromEditor.isChecked) {
+                macroRecorder.addTap(x, y)
+                mapStatus.text = "Macro capturada: " + macroRecorder.snapshot().size + " passos"
+            }
         }
         root.addView(visualEditor, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 430
