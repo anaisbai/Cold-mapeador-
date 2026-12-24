@@ -88,11 +88,31 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
     private fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun draggable(v: View, lp: WindowManager.LayoutParams, onTap: () -> Unit, onMove: () -> Unit) {
-        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+    private fun draggable(
+        v: View,
+        lp: WindowManager.LayoutParams,
+        onTap: () -> Unit,
+        onMove: () -> Unit,
+        onDoubleTap: () -> Unit = {}
+    ) {
+        var sx = 0f
+        var sy = 0f
+        var ox = 0
+        var oy = 0
+        var moved = false
+        var lastTapTime = 0L
+        var lastTapX = 0f
+        var lastTapY = 0f
+
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false }
+                MotionEvent.ACTION_DOWN -> {
+                    sx = e.rawX
+                    sy = e.rawY
+                    ox = lp.x
+                    oy = lp.y
+                    moved = false
+                }
                 MotionEvent.ACTION_MOVE -> {
                     if (Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > 15) moved = true
                     if (moved) {
@@ -102,7 +122,29 @@ class MapService : AccessibilityService(), InputManager.InputDeviceListener {
                         onMove()
                     }
                 }
-                MotionEvent.ACTION_UP -> if (moved) save() else onTap()
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        save()
+                        lastTapTime = 0L
+                    } else {
+                        val now = e.eventTime
+                        val closeToLastTap =
+                            Math.abs(e.rawX - lastTapX) < 40f && Math.abs(e.rawY - lastTapY) < 40f
+                        if (lastTapTime != 0L && now - lastTapTime <= 350L && closeToLastTap) {
+                            lastTapTime = 0L
+                            onDoubleTap()
+                        } else {
+                            lastTapTime = now
+                            lastTapX = e.rawX
+                            lastTapY = e.rawY
+                            onTap()
+                        }
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    moved = false
+                    lastTapTime = 0L
+                }
             }
             true
         }
