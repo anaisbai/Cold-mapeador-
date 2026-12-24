@@ -164,11 +164,24 @@ class MainActivity : Activity() {
         root.addView(button("Abrir jogo selecionado") {
             val pkg = packageInput.text.toString().trim()
             val launch = packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) {
+            if (launch == null) {
+                mapStatusMessage("Escolha primeiro um jogo instalado.")
+            } else if (!Settings.canDrawOverlays(this)) {
+                mapStatusMessage("Permita a bolinha flutuante e depois toque em Abrir jogo novamente.")
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${this.packageName}")))
+            } else {
                 ProfileStore.setActive(this, pkg)
+                val prefs = getSharedPreferences("cold_mapper_ui", MODE_PRIVATE)
+                prefs.edit().putBoolean("cursor_visible", true).apply()
+                runCatching {
+                    stopService(Intent(this, FloatingMenuService::class.java))
+                    startService(Intent(this, FloatingMenuService::class.java))
+                }.onFailure {
+                    mapStatusMessage("Não foi possível iniciar a bolinha. Abra o app novamente e tente.")
+                }
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launch)
-            } else mapStatusMessage("Escolha primeiro um jogo instalado.")
+            }
         })
         root.addView(button("Carregar perfil pelo pacote") {
             val p = ProfileStore.all(this).firstOrNull { it.packageName == packageInput.text.toString().trim() }
