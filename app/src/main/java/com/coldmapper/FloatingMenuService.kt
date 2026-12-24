@@ -1,5 +1,7 @@
 package com.coldmapper
 
+import com.mapeador.MainActivity
+
 import android.app.Service
 import android.app.Notification
 import android.app.NotificationChannel
