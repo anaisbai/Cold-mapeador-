@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         root.addView(macroCount)
         root.addView(button("Limpar macro") { macroRecorder.clear(); macroCount.text = "Passos gravados: 0" })
         root.addView(button("Salvar perfil") {
-            val pkg = packageName.text.toString().trim()
+            val pkg = packageInput.text.toString().trim()
             if (pkg.isNotEmpty()) {
                 val p = GameProfile(
                     profileName.text.toString().ifBlank { pkg }, pkg, sensitivity, invertX, invertY,
