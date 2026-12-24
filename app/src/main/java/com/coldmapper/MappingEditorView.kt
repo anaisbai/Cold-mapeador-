@@ -16,7 +16,8 @@ import kotlin.math.hypot
 class MappingEditorView(
     context: Context,
     initial: Map<Int, Pair<Float, Float>>,
-    private val onChanged: (Map<Int, Pair<Float, Float>>) -> Unit
+    private val onChanged: (Map<Int, Pair<Float, Float>>) -> Unit,
+    private val onRecordTap: ((Int, Int) -> Unit)? = null
 ) : View(context) {
     private val points = initial.toMutableMap()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -67,7 +68,15 @@ class MappingEditorView(
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                if (selected == -1 && width > 0 && height > 0) {
+                    onRecordTap?.invoke((event.x / width * 100).toInt(), (event.y / height * 100).toInt())
+                }
+                selected = -1
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 selected = -1
                 invalidate()
                 return true
