@@ -12,5 +12,7 @@ class MacroRecorder {
         steps += MacroStep((xPercent.coerceIn(0, 100) / 100f), (yPercent.coerceIn(0, 100) / 100f), delayAfterMs.coerceIn(40L, 2000L))
     }
     fun clear() = steps.clear()
+    fun replace(items: List<MacroStep>) { steps.clear(); steps.addAll(items) }
     fun snapshot(): List<MacroStep> = steps.toList()
 }
+
