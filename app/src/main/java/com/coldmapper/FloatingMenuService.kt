@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -133,9 +134,7 @@ class FloatingMenuService : Service() {
                 setOnClickListener { onClick() }
             }, LinearLayout.LayoutParams(0, 48, 1f))
         }
-        action("+ A") { canvas.addControl("A") }
-        action("+ C") { canvas.addControl("C") }
-        action("+ D") { canvas.addControl("D") }
+        action("+ TECLA") { canvas.addControl("TECLA") }
         action("+ ANALÓGICO") { canvas.addControl("ANALÓGICO") }
         action("SALVAR") {
             val latest = ProfileStore.all(this).firstOrNull { it.packageName == profile.packageName } ?: profile
@@ -174,10 +173,45 @@ class FloatingMenuService : Service() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var selected = -1
         private var dragging = false
+        private var awaitingKey = false
+        private var downAt = 0L
+
+        init {
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+
+        private fun setKeyboardCapture(enabled: Boolean) {
+            awaitingKey = enabled
+            val lp = editorParams ?: return
+            lp.flags = if (enabled) {
+                lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            } else {
+                lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            }
+            runCatching { windowManager?.updateViewLayout(editorRoot, lp) }
+            if (enabled) requestFocus()
+            invalidate()
+        }
+
+        override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+            if (!awaitingKey || selected !in controls.indices) return super.onKeyDown(keyCode, event)
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_UNKNOWN) return true
+            val label = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").replace("_", " ")
+            controls[selected] = controls[selected].copy(label = label, keyCode = keyCode)
+            setKeyboardCapture(false)
+            Toast.makeText(this@FloatingMenuService, "Tecla $label atribuída.", Toast.LENGTH_SHORT).show()
+            invalidate()
+            return true
+        }
 
         fun addControl(label: String) {
             val id = "overlay_${label.lowercase()}_${System.currentTimeMillis()}"
-            controls.add(HudControl(id, label, .5f, .55f))
+            controls.add(HudControl(id, if (label == "TECLA") "?" else label, .5f, .55f))
+            selected = controls.lastIndex
+            if (label == "TECLA") {
+                Toast.makeText(this@FloatingMenuService, "Clique no botão vazio e pressione a tecla desejada no teclado.", Toast.LENGTH_LONG).show()
+            }
             invalidate()
         }
 
@@ -212,7 +246,8 @@ class FloatingMenuService : Service() {
             paint.color = Color.WHITE
             paint.textSize = 13f
             paint.textAlign = Paint.Align.LEFT
-            canvas.drawText("Arraste os controles para ajustar o HUD • toque longo para remover", 12f, height - 16f, paint)
+            val hint = if (awaitingKey) "Pressione agora a tecla que deseja atribuir" else "Arraste para mover • toque em ? e pressione uma tecla"
+            canvas.drawText(hint, 12f, height - 16f, paint)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -220,6 +255,7 @@ class FloatingMenuService : Service() {
             val usableH = (height.toFloat() - top).coerceAtLeast(1f)
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    downAt = event.eventTime
                     selected = controls.indices.minByOrNull { i ->
                         val dx = controls[i].x * width.toFloat() - event.x
                         val dy = top + controls[i].y * usableH - event.y.toFloat()
@@ -246,11 +282,17 @@ class FloatingMenuService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (selected >= 0 && !dragging) {
-                        val item = controls[selected]
-                        // A quick tap selects a control; a long press removes it.
-                        if (event.eventTime - event.downTime > 700L) controls.removeAt(selected)
+                        if (event.eventTime - downAt > 700L) {
+                            controls.removeAt(selected)
+                            selected = -1
+                            setKeyboardCapture(false)
+                        } else if (controls[selected].label != "ANALÓGICO") {
+                            setKeyboardCapture(true)
+                        }
+                    } else if (dragging) {
+                        setKeyboardCapture(false)
+                        selected = -1
                     }
-                    selected = -1
                     invalidate()
                     return true
                 }
