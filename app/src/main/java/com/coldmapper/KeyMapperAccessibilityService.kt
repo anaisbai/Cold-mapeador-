@@ -18,10 +18,8 @@ class KeyMapperAccessibilityService : AccessibilityService() {
         if (pkg != packageName && pkg != currentPackage) {
             currentPackage = pkg
             val match = ProfileStore.all(this).firstOrNull { it.packageName == pkg }
-            if (match != null) {
-                activeProfile = match
-                ProfileStore.setActive(this, match.packageName)
-            }
+            activeProfile = match
+            if (match != null) ProfileStore.setActive(this, match.packageName)
         }
     }
 
