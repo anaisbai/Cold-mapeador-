@@ -72,7 +72,8 @@ class FloatingMenuService : Service() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         addAction("Esconder bolinha") { stopSelf() }
-        addAction("Fechar menu") { actions.visibility = View.GONE }
+        addAction("X  Fechar menu") { actions.visibility = View.GONE }
+        addAction("Desativar bolinha") { stopSelf() }
         container.addView(actions)
 
         header.setOnClickListener {
