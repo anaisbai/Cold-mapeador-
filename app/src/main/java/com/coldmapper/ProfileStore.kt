@@ -57,7 +57,15 @@ object ProfileStore {
         return list.firstOrNull { it.packageName == pkg } ?: list.first()
     }
 
-    fun remove(context: Context, packageName: String) {\n        val remaining = all(context).filterNot { it.packageName == packageName }\n        val a = JSONArray()\n        remaining.forEach { a.put(encode(it)) }\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, a.toString())\n            .putString(ACTIVE, remaining.firstOrNull()?.packageName ?: "").apply()\n    }\n\n    fun setActive(context: Context, packageName: String) {
+    fun remove(context: Context, packageName: String) {
+        val remaining = all(context).filterNot { it.packageName == packageName }
+        val a = JSONArray()
+        remaining.forEach { a.put(encode(it)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, a.toString())
+            .putString(ACTIVE, remaining.firstOrNull()?.packageName ?: "").apply()
+    }
+
+    fun setActive(context: Context, packageName: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACTIVE, packageName).apply()
     }
 
@@ -83,6 +91,7 @@ object ProfileStore {
         val hud = JSONArray()
         p.hudControls.forEach { hud.put(JSONObject().put("id", it.id).put("label", it.label).put("x", it.x).put("y", it.y).put("keyCode", it.keyCode).put("sensitivityX", it.sensitivityX).put("sensitivityY", it.sensitivityY)) }
         put("hudControls", hud)
+        put("movementMode", p.movementMode)
     }
 
     private fun decode(o: JSONObject): GameProfile {
@@ -111,7 +120,8 @@ object ProfileStore {
             macroTrigger = o.optInt("macroTrigger", android.view.KeyEvent.KEYCODE_F8),
             macroSteps = steps, comboCtrl = o.optBoolean("comboCtrl"),
             comboAlt = o.optBoolean("comboAlt"), comboShift = o.optBoolean("comboShift"),
-            hudControls = if (hud.isEmpty()) GameProfile.defaultHud() else hud
+            hudControls = if (hud.isEmpty()) GameProfile.defaultHud() else hud,
+            movementMode = o.optString("movementMode", "WASD")
         )
     }
 }
