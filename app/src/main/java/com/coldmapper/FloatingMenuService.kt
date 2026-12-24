@@ -207,11 +207,11 @@ class FloatingMenuService : Service() {
         }
 
         private fun keyLabel(event: KeyEvent, keyCode: Int): String? {
-            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return if (event.scanCode != 0) "SC${event.scanCode}" else null
             val unicode = event.unicodeChar
             if (unicode != 0 && !Character.isISOControl(unicode)) {
                 return String(Character.toChars(unicode)).uppercase()
             }
+            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) return if (event.scanCode != 0) "SC${event.scanCode}" else null
             return KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").replace("_", " ")
         }
 
