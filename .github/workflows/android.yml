@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q Mapeador.zip -d novo
+      - run: unzip -q Mapeador*.zip -d novo
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
